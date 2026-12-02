@@ -161802,18 +161802,36 @@
       "id": "marnet-1",
       "name": "Nordseeboje 2",
       "lat": 55.0,
-      "lon": 6.33333,
+      "lon": 6.5,
       "river": "Nordsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(628d9071-8300-4ab9-9b8c-c9e817e65cd0)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": 3.0,
       "params": {
         "wt": true,
         "o2": true,
         "tr": false
       },
-      "items": [],
-      "history": {}
+      "items": [
+        {
+          "label": "Wassertemperatur",
+          "value": 11.01,
+          "unit": "°C",
+          "icon": "",
+          "time": "2026-12-02T00:00:00Z",
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(628d9071-8300-4ab9-9b8c-c9e817e65cd0)"
+        }
+      ],
+      "history": {
+        "Wassertemperatur": [
+          {
+            "t": "2026-12-02T00:00:00Z",
+            "v": 11.01
+          }
+        ]
+      }
     },
     {
       "id": "marnet-2",
@@ -161821,9 +161839,11 @@
       "lat": 54.16667,
       "lon": 7.45,
       "river": "Nordsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Things(urn:balticSea:station:deutscheBuchtBuoy:featuresOfInterest)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": null,
       "params": {
         "wt": true,
         "o2": true,
@@ -161838,9 +161858,11 @@
       "lat": 54.16667,
       "lon": 6.35,
       "river": "Nordsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Things(urn:balticSea:station:unmannedLightshipTWEms:featuresOfInterest)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": null,
       "params": {
         "wt": true,
         "o2": true,
@@ -161852,19 +161874,37 @@
     {
       "id": "marnet-4",
       "name": "Nordseeboje 3",
-      "lat": 54.68333,
-      "lon": 6.78333,
+      "lat": 54.683333,
+      "lon": 6.783333,
       "river": "Nordsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(fe0455e2-5a59-4542-9f7d-d91355cefe01)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": 3.0,
       "params": {
         "wt": true,
         "o2": true,
         "tr": false
       },
-      "items": [],
-      "history": {}
+      "items": [
+        {
+          "label": "Wassertemperatur",
+          "value": 10.54,
+          "unit": "°C",
+          "icon": "",
+          "time": "2026-12-02T00:00:00Z",
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(fe0455e2-5a59-4542-9f7d-d91355cefe01)"
+        }
+      ],
+      "history": {
+        "Wassertemperatur": [
+          {
+            "t": "2026-12-02T00:00:00Z",
+            "v": 10.54
+          }
+        ]
+      }
     },
     {
       "id": "marnet-5",
@@ -161872,9 +161912,11 @@
       "lat": 54.01667,
       "lon": 6.58333,
       "river": "Nordsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Things(urn:balticSea:station:fINO1:featuresOfInterest)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": null,
       "params": {
         "wt": true,
         "o2": true,
@@ -161886,19 +161928,37 @@
     {
       "id": "marnet-6",
       "name": "FINO 3",
-      "lat": 55.195,
-      "lon": 7.15833,
+      "lat": 55.2,
+      "lon": 7.15,
       "river": "Nordsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(c79e9f3b-0692-40a7-bdf7-0ebc1314f1ed)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": 0.5,
       "params": {
         "wt": true,
         "o2": true,
         "tr": false
       },
-      "items": [],
-      "history": {}
+      "items": [
+        {
+          "label": "Wassertemperatur",
+          "value": 9.75,
+          "unit": "°C",
+          "icon": "",
+          "time": "2026-12-01T23:02:00Z",
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(c79e9f3b-0692-40a7-bdf7-0ebc1314f1ed)"
+        }
+      ],
+      "history": {
+        "Wassertemperatur": [
+          {
+            "t": "2026-12-01T23:02:00Z",
+            "v": 9.75
+          }
+        ]
+      }
     },
     {
       "id": "marnet-7",
@@ -161906,9 +161966,11 @@
       "lat": 54.5,
       "lon": 10.26667,
       "river": "Ostsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Stationen/Kiel.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Things(urn:balticSea:station:kielLighthouse:featuresOfInterest)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": null,
       "params": {
         "wt": true,
         "o2": true,
@@ -161940,9 +162002,11 @@
       "lat": 54.6,
       "lon": 11.15,
       "river": "Ostsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Stationen/Fehmarn.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Things(urn:balticSea:station:fehmarnBeltBuoy:featuresOfInterest)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": null,
       "params": {
         "wt": true,
         "o2": true,
@@ -161955,7 +162019,7 @@
           "unit": "",
           "icon": "",
           "time": "",
-          "source_url": "https://www2.bsh.de/daten/MARNET/Stationen/Fehmarn.html"
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Things(urn:balticSea:station:fehmarnBeltBuoy:featuresOfInterest)"
         },
         {
           "label": "Sauerstoff",
@@ -161963,7 +162027,7 @@
           "unit": "",
           "icon": "",
           "time": "",
-          "source_url": "https://www2.bsh.de/daten/MARNET/Stationen/Fehmarn.html"
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Things(urn:balticSea:station:fehmarnBeltBuoy:featuresOfInterest)"
         }
       ],
       "history": {}
@@ -161971,70 +162035,142 @@
     {
       "id": "marnet-9",
       "name": "Darßer Schwelle",
-      "lat": 54.7,
-      "lon": 12.7,
+      "lat": 54.687,
+      "lon": 12.689,
       "river": "Ostsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(81accca1-ca1c-4de6-8bc0-f82fecb92084)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": 0.5,
       "params": {
         "wt": true,
         "o2": true,
         "tr": false
       },
-      "items": [],
-      "history": {}
+      "items": [
+        {
+          "label": "Wassertemperatur",
+          "value": 6.95,
+          "unit": "°C",
+          "icon": "",
+          "time": "2026-12-01T22:30:00Z",
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(81accca1-ca1c-4de6-8bc0-f82fecb92084)"
+        }
+      ],
+      "history": {
+        "Wassertemperatur": [
+          {
+            "t": "2026-12-01T22:30:00Z",
+            "v": 6.95
+          }
+        ]
+      }
     },
     {
       "id": "marnet-10",
       "name": "Oder Bank",
-      "lat": 54.08333,
-      "lon": 14.16667,
+      "lat": 54.083333,
+      "lon": 14.166667,
       "river": "Ostsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(54232e42-4fe8-45ab-9b4c-721c686a3661)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": 3.0,
       "params": {
         "wt": true,
         "o2": true,
         "tr": false
       },
-      "items": [],
-      "history": {}
+      "items": [
+        {
+          "label": "Wassertemperatur",
+          "value": 4.64,
+          "unit": "°C",
+          "icon": "",
+          "time": "2026-12-01T22:00:00Z",
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(54232e42-4fe8-45ab-9b4c-721c686a3661)"
+        }
+      ],
+      "history": {
+        "Wassertemperatur": [
+          {
+            "t": "2026-12-01T22:00:00Z",
+            "v": 4.64
+          }
+        ]
+      }
     },
     {
       "id": "marnet-11",
       "name": "Arkona Becken",
-      "lat": 54.88333,
-      "lon": 13.86667,
+      "lat": 54.88433,
+      "lon": 13.85783,
       "river": "Ostsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(a1058473-5d80-4633-9d7a-8d7501d7a2a7)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": 0.5,
       "params": {
         "wt": true,
         "o2": true,
         "tr": false
       },
-      "items": [],
-      "history": {}
+      "items": [
+        {
+          "label": "Wassertemperatur",
+          "value": 7.8,
+          "unit": "°C",
+          "icon": "",
+          "time": "2026-12-01T23:00:00Z",
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(a1058473-5d80-4633-9d7a-8d7501d7a2a7)"
+        }
+      ],
+      "history": {
+        "Wassertemperatur": [
+          {
+            "t": "2026-12-01T23:00:00Z",
+            "v": 7.8
+          }
+        ]
+      }
     },
     {
       "id": "marnet-12",
       "name": "FINO 2",
-      "lat": 55.00832,
-      "lon": 13.15418,
+      "lat": 55.008317,
+      "lon": 13.154181,
       "river": "Ostsee",
-      "updated": "02.12.2026 20:32",
+      "updated": "02.12.2026 22:11",
       "src": "bsh-marnet",
-      "source_url": "https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html",
+      "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(50116a8b-8210-4978-a495-a02749f57967)",
+      "measurement_medium": "sea_water",
+      "marine_temperature_depth_m": 2.0,
       "params": {
         "wt": true,
         "o2": true,
         "tr": false
       },
-      "items": [],
-      "history": {}
+      "items": [
+        {
+          "label": "Wassertemperatur",
+          "value": 7.38,
+          "unit": "°C",
+          "icon": "",
+          "time": "2026-12-01T23:50:00Z",
+          "source_url": "https://gdi.bsh.de/52n-sensorthings-webapp/v1.1/Observations(50116a8b-8210-4978-a495-a02749f57967)"
+        }
+      ],
+      "history": {
+        "Wassertemperatur": [
+          {
+            "t": "2026-12-01T23:50:00Z",
+            "v": 7.38
+          }
+        ]
+      }
     },
     {
       "id": "arso-si-1060",

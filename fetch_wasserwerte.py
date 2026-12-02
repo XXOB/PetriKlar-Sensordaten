@@ -1465,9 +1465,8 @@ def process_hamburg():
 
 
 # -------------------------------------------------- Nord-/Ostsee (BSH MARNET) ----
-# Das BSH veröffentlicht die aktuellen Messreihen als Diagramme, aber nicht als
-# frei abrufbare Zahlen-API. Deshalb erscheinen alle Hauptstationen auf der Karte;
-# wo ein Stationsdiagramm verfügbar ist, kann es direkt aus PetriKlar geöffnet werden.
+# Amtliche SensorThings-API: Nur zeitlich aktuelle Messungen der oberen 5 m
+# dürfen die Meeresfläche färben. Wellen-only/deep/stale Bojen bleiben grau.
 MARNET_OVERVIEW="https://www2.bsh.de/daten/MARNET/Uebersichtskarte/Uebersichtskarte.html"
 MARNET_STATIONS=[
     ("Nordseeboje 2","Nordsee",55.00000,6.33333),
@@ -1485,23 +1484,39 @@ MARNET_STATIONS=[
 ]
 
 def process_marnet_metadata():
+    from bsh_marnet import API, THINGS, station_measurement
     results=[]
     for idx,(name,sea,lat,lon) in enumerate(MARNET_STATIONS):
-        source=MARNET_OVERVIEW; items=[]
+        source=MARNET_OVERVIEW; items=[]; history={}; depth=None
+        if name in THINGS:
+            source=f"{API}/Things(urn:balticSea:station:{THINGS[name]}:featuresOfInterest)"
         if name=="Kiel":
-            source="https://www2.bsh.de/daten/MARNET/Stationen/Kiel.html"
             items=[{"label":"Wassertemperatur","value":None,"unit":"","icon":"","time":"",
                     "chart_url":"https://www2.bsh.de/aktdat/marnet_export/Kiel/KielTemperatur14Tage.png"},
                    {"label":"Sauerstoff","value":None,"unit":"","icon":"","time":"",
                     "chart_url":"https://www2.bsh.de/aktdat/marnet_export/Kiel/KielOx14Tage.png"}]
         elif name=="Fehmarn Belt":
-            source="https://www2.bsh.de/daten/MARNET/Stationen/Fehmarn.html"
             items=[{"label":"Wassertemperatur","value":None,"unit":"","icon":"","time":"","source_url":source},
                    {"label":"Sauerstoff","value":None,"unit":"","icon":"","time":"","source_url":source}]
+        try:
+            reading=station_measurement(name)
+        except Exception as error:
+            reading=None
+            print(f"::warning::BSH/MARNET {name}: {error}")
+        if reading:
+            depth=reading["depth_m"]
+            if reading["lat"] is not None and abs(reading["lat"]-lat)<.4 and abs(reading["lon"]-lon)<.4:
+                lat,lon=reading["lat"],reading["lon"]
+            source=reading["source_url"]
+            item={"label":"Wassertemperatur","value":reading["value"],"unit":"°C", "icon":"",
+                  "time":reading["time"],"source_url":source}
+            items=[item,*[i for i in items if i["label"]!="Wassertemperatur"]]
+            history={"Wassertemperatur":[{"t":reading["time"],"v":reading["value"]}]}
         results.append({"id":f"marnet-{idx+1}","name":name,"lat":lat,"lon":lon,"river":sea,
             "updated":now_text(),"src":"bsh-marnet","source_url":source,
-            "params":{"wt":True,"o2":True,"tr":False},"items":items,"history":{}})
-    print(f"[BSH/MARNET] {len(results)} Hauptstationen in Nord- und Ostsee (Diagramm-/Metadaten)")
+            "measurement_medium":"sea_water","marine_temperature_depth_m":depth,
+            "params":{"wt":True,"o2":True,"tr":False},"items":items,"history":history})
+    print(f"[BSH/MARNET] {len(results)} Hauptstationen, {sum(s['marine_temperature_depth_m'] is not None for s in results)} frische Meeresmessungen")
     return results
 
 

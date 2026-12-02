@@ -142,6 +142,15 @@ jobs:
             test -s wasserwerte.json
           }
 
+      - name: Gemessene DWD-Lufttemperaturen für optionale Kartenebene
+        if: always()
+        timeout-minutes: 4
+        run: |
+          python fetch_air_temperature.py || {
+            echo "::warning::DWD-Lufttemperatur nicht aktualisiert; alte Werte werden im Browser nach drei Stunden ausgeblendet."
+            test -s air-temperature-current.json
+          }
+
       - name: Pegelkarte mit amtlichen Kennwerten aktualisieren
         if: always()
         timeout-minutes: 6
@@ -256,7 +265,7 @@ jobs:
         run: |
           python collection_control.py finish --result "$COLLECTION_RESULT"
           git add collection-status.json
-          for file in wasserwerte.json wassertemperatur_verlauf.json pegelkarte.json niz_temperature.json \
+          for file in wasserwerte.json wassertemperatur_verlauf.json air-temperature-current.json pegelkarte.json niz_temperature.json \
                       pegel-tageswerte.json temperatur_zusatz.json gkd_coords.json nlwkn_coords.json \
                       undine_coords.json berlin_coords.json assets/data/lfu-brandenburg-current.json assets/data/extra-sensors.json \
                       assets/data/river-sensor-additions.json assets/data/uk-river-sensors.json \
