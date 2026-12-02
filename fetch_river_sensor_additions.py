@@ -572,61 +572,81 @@ def france_levels(geojson: dict, now: float, previous_levels: list | None = None
 
 
 def france_temperatures(geojson: dict, now: float):
-    """Import dated Maas/Mosel/Seine temperatures and dormant station metadata.
+    """Import French main-river temperature observations and station metadata.
 
     The station catalogue includes long-dormant thermometers. Catalogue presence
     alone must never colour a river: stations without a recent reading get an
     explicit unavailable item; the map applies its stricter freshness threshold.
     """
-    routes = {river: lines_for(geojson, river) for river in ('Maas', 'Mosel', 'Seine')}
-    if not all(routes.values()):
-        raise RuntimeError('No mapped line for French Maas, Mosel or Seine')
-    catalogue = fetch_json(query_url(HUB_TEMPERATURE + 'station', {
-        'format': 'json', 'bbox': '0,47.5,7.8,50.2', 'size': 1000,
-    }))
-    if not isinstance(catalogue.get('data'), list):
-        raise RuntimeError('Hub\'Eau temperature catalogue missing')
-    if catalogue.get('next'):
-        raise RuntimeError('Hub\'Eau temperature catalogue exceeded one page')
+    boxes = (
+        ('0,47.5,7.8,50.2', ('Maas', 'Mosel', 'Seine')),
+        ('-2.6,44.5,4.7,48.3', ('Loire',)),
+        ('-1.0,42.2,2.4,45.1', ('Garonne',)),
+        ('-1.0,44.4,3.0,46.1', ('Dordogne',)),
+        ('4,43,5.5,45', ('Rhône',)),
+        ('4.5,45,6.7,46.7', ('Rhône',)),
+    )
+    names = {'la meuse': 'Maas', 'la moselle': 'Mosel', 'la seine': 'Seine',
+             'la loire': 'Loire', 'la garonne': 'Garonne',
+             'la dordogne': 'Dordogne', 'le rhône': 'Rhône', 'le rhone': 'Rhône'}
+    routes = {river: lines_for(geojson, river) for river in set(names.values())}
+    if not any(routes.values()):
+        raise RuntimeError('No mapped French main-river lines')
     candidates = {}
-    for row in catalogue['data']:
-        label = str(row.get('libelle_cours_eau') or '').strip().casefold()
-        river = {'la meuse': 'Maas', 'la moselle': 'Mosel',
-                 'la seine': 'Seine'}.get(label)
-        code = str(row.get('code_station') or '').strip()
-        lon, lat = number(row.get('longitude')), number(row.get('latitude'))
-        if not river or not code or lon is None or lat is None:
+    for bbox, allowed in boxes:
+        if not any(routes[river] for river in allowed):
             continue
-        if distance_km(lon, lat, routes[river]) > 1.5:
-            continue
-        candidates[code] = {
-            'id': 'fr-hubeau-temp-' + code,
-            'name': row.get('libelle_station') or code,
-            'river': river, 'country': 'FR', 'src': 'fr-hubeau-temperature',
-            'lat': lat, 'lon': lon, 'params': {'wt': True},
-            'source_url': query_url(HUB_TEMPERATURE + 'chronique', {
-                'format': 'json', 'code_station': code, 'size': 1,
-            }),
-            'license': 'Licence Ouverte / Open Licence 2.0',
-            'license_url': 'https://www.etalab.gouv.fr/licence-ouverte-open-licence/',
-            'attribution': "Source : Hub'Eau / Naïades (OFB, BRGM)",
-            'data_note': ('Hub’Eau/Naïades-Messstelle: nur eine datierte Messung innerhalb '
-                          'von 24 Stunden färbt den Fluss; ohne solchen Wert bleibt der Messort grau.'
-                          if river == 'Seine' else ''),
-        }
+        catalogue = fetch_json(query_url(HUB_TEMPERATURE + 'station', {
+            'format': 'json', 'bbox': bbox, 'size': 1000,
+        }), timeout=60)
+        if not isinstance(catalogue.get('data'), list):
+            raise RuntimeError('Hub\'Eau temperature catalogue missing')
+        if catalogue.get('next'):
+            raise RuntimeError('Hub\'Eau temperature catalogue exceeded one page')
+        for row in catalogue['data']:
+            river = names.get(str(row.get('libelle_cours_eau') or '').strip().casefold())
+            code = str(row.get('code_station') or '').strip()
+            lon, lat = number(row.get('longitude')), number(row.get('latitude'))
+            if river not in allowed or not routes[river] or not code or lon is None or lat is None:
+                continue
+            if distance_km(lon, lat, routes[river]) > 1.5:
+                continue
+            candidates[code] = {
+                'id': 'fr-hubeau-temp-' + code,
+                'name': row.get('libelle_station') or code,
+                'river': river, 'country': 'FR', 'src': 'fr-hubeau-temperature',
+                'lat': lat, 'lon': lon, 'params': {'wt': True},
+                'source_url': query_url(HUB_TEMPERATURE + 'chronique', {
+                    'format': 'json', 'code_station': code, 'size': 1, 'sort': 'desc',
+                }),
+                'license': 'Licence Ouverte / Open Licence 2.0',
+                'license_url': 'https://www.etalab.gouv.fr/licence-ouverte-open-licence/',
+                'attribution': "Source : Hub'Eau / Naïades (OFB, BRGM)",
+                'data_note': ('Hub’Eau/Naïades-Messstelle: nur eine datierte Messung innerhalb '
+                              'von 24 Stunden färbt den Fluss; ohne solchen Wert bleibt der Messort grau.'),
+            }
     if not candidates:
-        raise RuntimeError('No mapped Hub\'Eau Maas/Mosel/Seine temperature stations')
+        raise RuntimeError('No mapped Hub\'Eau French temperature stations')
     begin = datetime.fromtimestamp(now - 8 * 86400, timezone.utc).date().isoformat()
-    readings = fetch_json(query_url(HUB_TEMPERATURE + 'chronique', {
+    readings_url = query_url(HUB_TEMPERATURE + 'chronique', {
         'format': 'json', 'code_station': ','.join(sorted(candidates)),
         'date_debut_mesure': begin, 'size': 5000,
-    }), timeout=45)
-    if not isinstance(readings.get('data'), list):
-        raise RuntimeError('Hub\'Eau temperature observations missing')
-    if readings.get('next'):
-        raise RuntimeError('Hub\'Eau temperature observations exceeded one page')
+    })
     by_code = {code: [] for code in candidates}
-    for row in readings['data']:
+    rows = []
+    seen_pages = set()
+    while readings_url:
+        if readings_url in seen_pages or len(seen_pages) >= 25:
+            raise RuntimeError('Hub\'Eau temperature pagination did not complete')
+        if not readings_url.startswith(HUB_TEMPERATURE + 'chronique?'):
+            raise RuntimeError('Hub\'Eau temperature pagination left the official endpoint')
+        seen_pages.add(readings_url)
+        readings = fetch_json(readings_url, timeout=45)
+        if not isinstance(readings.get('data'), list):
+            raise RuntimeError('Hub\'Eau temperature observations missing')
+        rows.extend(readings['data'])
+        readings_url = readings.get('next')
+    for row in rows:
         code = str(row.get('code_station') or '').strip()
         value = number(row.get('resultat'))
         if code not in by_code or value is None or not -2 <= value <= 40:
@@ -819,7 +839,7 @@ def main():
     try:
         french_temperatures, candidate_count = france_temperatures(geojson, now)
         live_count = sum(s['items'][0]['value'] is not None for s in french_temperatures)
-        print('Hub’Eau Maas/Mosel/Seine Temperatur:', live_count,
+        print('Hub’Eau französische Hauptfluss-Temperatur:', live_count,
               'mit Messwert von', candidate_count, 'registrierten Stationen')
     except Exception as exc:
         errors['fr-hubeau-temperature'] = str(exc)[:240]

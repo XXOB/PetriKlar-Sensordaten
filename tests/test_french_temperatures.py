@@ -77,8 +77,48 @@ class FrenchTemperatureTests(unittest.TestCase):
     def test_incomplete_observation_page_is_not_silently_accepted(self):
         with patch.object(module, 'fetch_json', side_effect=[CATALOGUE,
                 {'data': [], 'next': 'https://example.test/page2'}]):
-            with self.assertRaisesRegex(RuntimeError, 'one page'):
+            with self.assertRaisesRegex(RuntimeError, 'official endpoint'):
                 module.france_temperatures(GEOJSON, NOW)
+
+    def test_loire_garonne_dordogne_and_rhone_catalogue_stations(self):
+        geometry = {'features': [
+            {'properties': {'name': name},
+             'geometry': {'type': 'LineString', 'coordinates': [[lon, lat], [lon + .1, lat]]}}
+            for name, lon, lat in [('Loire', 1., 47.), ('Garonne', 1., 44.),
+                                   ('Dordogne', 1., 45.), ('Rhône', 5., 44.)]]}
+        catalogues = []
+        for code, name, river, lon, lat in [
+                ('loire', 'Loire test', 'La Loire', 1.05, 47.),
+                ('garonne', 'Garonne test', 'La Garonne', 1.05, 44.),
+                ('dordogne', 'Dordogne test', 'La Dordogne', 1.05, 45.),
+                ('rhone', 'Rhône test', 'Le Rhône', 5.05, 44.)]:
+            catalogues.append({'data': [{'code_station': code,
+                'libelle_station': name, 'libelle_cours_eau': river,
+                'longitude': lon, 'latitude': lat}]})
+        catalogues.append({'data': []})  # second Rhône box
+        catalogues.append({'data': []})  # no recent observations
+        with patch.object(module, 'fetch_json', side_effect=catalogues):
+            stations, count = module.france_temperatures(geometry, NOW)
+        self.assertEqual(count, 4)
+        self.assertEqual({s['river'] for s in stations},
+                         {'Loire', 'Garonne', 'Dordogne', 'Rhône'})
+        self.assertTrue(all(s['items'][0]['value'] is None for s in stations))
+        self.assertTrue(all('sort=desc' in s['source_url'] for s in stations))
+
+    def test_multi_page_observations_are_read_before_station_is_marked_unavailable(self):
+        first_url = module.query_url(module.HUB_TEMPERATURE + 'chronique', {
+            'format': 'json', 'code_station': 'meuse,moselle',
+            'date_debut_mesure': '2026-10-23', 'size': 5000})
+        second_url = first_url + '&page=2'
+        readings = {'data': [], 'next': second_url}
+        second_page = {'data': [{'code_station': 'meuse',
+            'date_mesure_temp': '2026-10-31', 'heure_mesure_temp': '08:30:00',
+            'resultat': 12.3, 'symbole_unite': '°C'}]}
+        with patch.object(module, 'fetch_json', side_effect=[CATALOGUE, readings, second_page]):
+            stations, _ = module.france_temperatures(GEOJSON, NOW)
+        by_river = {s['river']: s for s in stations}
+        self.assertEqual(by_river['Maas']['items'][0]['value'], 12.3)
+        self.assertIsNone(by_river['Mosel']['items'][0]['value'])
 
     def test_temperature_additions_reach_live_and_current_packets(self):
         now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
