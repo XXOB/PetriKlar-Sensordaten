@@ -51,6 +51,14 @@ ARPA_META = 'https://www.dati.lombardia.it/resource/nf78-nj6b.json'
 ARPA_META_PAGE = 'https://www.dati.lombardia.it/api/views/nf78-nj6b.json'
 ARPA_CURRENT_PAGE = 'https://www.dati.lombardia.it/api/views/647i-nhxk.json'
 ARPA_LOOKBACK_DAYS = 8
+VENETO_LEVELS = 'https://dati.ambienteveneto.it/stazioni.php?json=&sens=LIVIDRO'
+SOUTH_TYROL_STATIONS = 'https://api-weather.services.siag.it/api/v2/station?categoryId=2&format=json&lang=it'
+TUSCANY_LEVELS = 'https://www.sir.toscana.it/monitoraggio/stazioni.php?type=idro'
+TUSCANY_CATALOGUE = ('https://geo.sir.toscana.it/geoserver/geo/ows?service=WFS&'
+                     'version=1.0.0&request=GetFeature&typeName=geo%3Acf_idrometri&'
+                     'maxFeatures=300000&outputFormat=application%2Fjson&srsName=EPSG%3A4326')
+PIEDMONT_BASE = 'https://utility.arpa.piemonte.it/api_realtime/'
+ITALIAN_RIVERS = ('Po', 'Adige', 'Tevere', 'Arno', 'Piave')
 
 
 def read_json(path: Path, default):
@@ -747,15 +755,18 @@ def arpa_levels(geojson: dict, now: float):
     meta = fetch_json(query_url(ARPA_META, {
         '$where': "tipologia = 'Livello Idrometrico'", '$limit': 1000}), timeout=35)
     stations = {}
-    route = lines_for(geojson, 'Ticino')
+    routes = {river: lines_for(geojson, river) for river in ('Ticino', 'Po')}
     for s in meta:
         lon, lat = number(s.get('lng')), number(s.get('lat'))
         sid = str(s.get('idsensore') or '').strip()
-        if not sid or lon is None or lat is None or distance_km(lon, lat, route) > 1.0:
+        river = ('Po' if re.search(r'\bPo\b', str(s.get('nomestazione') or ''), re.I)
+                 else 'Ticino')
+        if (not sid or lon is None or lat is None
+                or distance_km(lon, lat, routes[river]) > 1.0):
             continue
         stations[sid] = {
-            'id': 'it-arpa-' + sid, 'name': s.get('nomestazione') or f'Ticino {sid}',
-            'river': 'Ticino', 'country': 'IT', 'src': 'it-arpa-lombardia',
+            'id': 'it-arpa-' + sid, 'name': s.get('nomestazione') or f'{river} {sid}',
+            'river': river, 'country': 'IT', 'src': 'it-arpa-lombardia',
             'source': 'it-arpa-lombardia', 'lat': lat, 'lon': lon, 'unit': 'cm',
             'arpa_sensor_id': sid, 'station_elevation_m': number(s.get('quota')),
         }
@@ -802,6 +813,255 @@ def arpa_levels(geojson: dict, now: float):
         result.append(meta_row)
     if len(result) < 3:
         raise RuntimeError(f'ARPA Lombardia returned only {len(result)} current Ticino readings')
+    return result
+
+
+def veneto_levels(geojson: dict, now: float, previous: list | None = None):
+    """Official ARPAV water-level observations, never air temperature.
+
+    Each reading carries its own ISO timestamp. The catalogue also contains
+    inactive sensors with 1970 placeholders; they are not current measurements.
+    River-name and main-stem geometry must both agree to avoid side canals.
+    """
+    payload = fetch_json(VENETO_LEVELS)
+    rows = payload.get('stazioni')
+    if not isinstance(rows, list) or len(rows) < 100:
+        raise RuntimeError('ARPAV returned an incomplete station catalogue')
+    routes = {river: lines_for(geojson, river) for river in ('Po', 'Adige', 'Piave')}
+    old = {str(s.get('id')): s for s in (previous or [])
+           if s.get('src') == 'it-arpav'}
+    stations = []
+    for row in rows:
+        name = str(row.get('nome_stazione') or '')
+        river = next((r for r in routes if re.match(r'^' + r + r'\b', name, re.I)), None)
+        if not river:
+            continue
+        lon, lat = number(row.get('longitudine')), number(row.get('latitudine'))
+        sid = str(row.get('codice_stazione') or '').strip()
+        if not sid or lon is None or lat is None or distance_km(lon, lat, routes[river]) > 1.5:
+            continue
+        measurement = row.get('misura') or {}
+        value = number(measurement.get('valore'))
+        observed = measurement.get('dataora')
+        if value is None or not observed or not now - 31 * 86400 <= stamp(observed) <= now + 900:
+            # Keep the last genuine observation (with its original timestamp),
+            # but never present a 1970 placeholder as a fresh value.
+            if 'it-arpav-' + sid in old:
+                stations.append(old['it-arpav-' + sid])
+            continue
+        point = {'t': observed, 'v': round(value * 100, 1)}  # m -> cm
+        prior = old.get('it-arpav-' + sid, {})
+        history = prior.get('history') or []
+        if isinstance(history, dict):
+            history = history.get('Pegelstand') or []
+        history = hourly(history + [point], now, keep_days=31)
+        stations.append({
+            'id': 'it-arpav-' + sid, 'name': name, 'river': river,
+            'country': 'IT', 'src': 'it-arpav', 'source': 'it-arpav',
+            'lat': lat, 'lon': lon, 'unit': 'cm', 'current': point,
+            'history': history,
+            'items': [{'label': 'Pegelstand', 'value': point['v'],
+                       'unit': 'cm', 'time': observed}],
+            'license': 'CC BY 4.0',
+            'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+            'attribution': 'ARPAV – Agenzia Regionale per la Prevenzione e Protezione Ambientale del Veneto',
+            'source_url': VENETO_LEVELS,
+            'data_note': 'Automatischer, noch nicht validierter Pegelstand in cm; kein amtliches Mittelwasser.',
+        })
+    if len(stations) < 10:
+        raise RuntimeError(f'ARPAV returned only {len(stations)} usable main-stem gauges')
+    return stations
+
+
+def south_tyrol_adige(geojson: dict, now: float, old_levels: list, old_temps: list):
+    """Bolzano's W is water level in cm; WT is measured water temperature.
+
+    The feed's ``lastUpdated`` is local civil time without an offset. Attach
+    Europe/Rome before serializing so winter and summer readings retain their
+    real age. Do not promote air temperature (``t``) into a water value.
+    """
+    rows = fetch_json(SOUTH_TYROL_STATIONS).get('rows')
+    if not isinstance(rows, list) or len(rows) < 20:
+        raise RuntimeError('Bolzano returned an incomplete hydrometric catalogue')
+    route = lines_for(geojson, 'Adige')
+    previous_levels = {s.get('id'): s for s in old_levels if s.get('src') == 'it-bolzano'}
+    previous_temps = {s.get('id'): s for s in old_temps if s.get('src') == 'it-bolzano'}
+    levels, temperatures = [], []
+    for row in rows:
+        if not re.match(r'^ADIGE\b', str(row.get('name') or ''), re.I):
+            continue
+        lon, lat = number(row.get('longitude')), number(row.get('latitude'))
+        if lon is None or lat is None or distance_km(lon, lat, route) > 1.5:
+            continue
+        codes = {entry.get('code') for entry in row.get('measurements') or []}
+        raw_time = row.get('lastUpdated')
+        try:
+            observed = datetime.fromisoformat(raw_time).replace(
+                tzinfo=ZoneInfo('Europe/Rome')).isoformat()
+        except (TypeError, ValueError):
+            continue
+        if not now - 31 * 86400 <= stamp(observed) <= now + 900:
+            continue
+        sid = str(row.get('id'))
+        common = {
+            'name': row.get('name').title(), 'river': 'Adige', 'country': 'IT',
+            'src': 'it-bolzano', 'source': 'it-bolzano', 'lat': lat, 'lon': lon,
+            'license': 'CC0-1.0',
+            'license_url': 'https://creativecommons.org/publicdomain/zero/1.0/',
+            'attribution': 'Provincia autonoma di Bolzano – Agenzia per la protezione civile',
+            'source_url': SOUTH_TYROL_STATIONS,
+        }
+        if 'W' in codes and (level := number(row.get('w'))) is not None:
+            key = 'it-bolzano-level-' + sid
+            point = {'t': observed, 'v': level}
+            prior = previous_levels.get(key, {}).get('history') or []
+            if isinstance(prior, dict):
+                prior = prior.get('Pegelstand') or []
+            levels.append({**common, 'id': key, 'unit': 'cm', 'current': point,
+                           'history': hourly(prior + [point], now, keep_days=31),
+                           'items': [{'label': 'Pegelstand', 'value': level,
+                                      'unit': 'cm', 'time': observed}],
+                           'data_note': 'Amtlicher Pegelstand in cm; kein amtliches Mittelwasser.'})
+        if 'WT' in codes and (temp := number(row.get('wt'))) is not None and -2 <= temp <= 40:
+            key = 'it-bolzano-temp-' + sid
+            point = {'t': observed, 'v': temp}
+            prior = (previous_temps.get(key, {}).get('history') or {}).get('Wassertemperatur') or []
+            temperatures.append({**common, 'id': key, 'params': {'wt': True},
+                                 'history': {'Wassertemperatur': hourly(prior + [point], now, keep_days=31)},
+                                 'items': [{'label': 'Wassertemperatur', 'value': temp,
+                                            'unit': '°C', 'time': observed}]})
+    if len(levels) < 4 or len(temperatures) < 4:
+        raise RuntimeError(f'Bolzano returned only {len(levels)} Adige gauges and {len(temperatures)} thermometers')
+    return levels, temperatures
+
+
+def tuscany_levels(geojson: dict, now: float, previous: list | None = None):
+    """Live SIR hydrometry for the Arno and Tuscan upper Tevere.
+
+    Station positions are the official WFS active-idrometer catalogue in
+    EPSG:4326. The live table publishes gauge height in metres and expressly
+    labels its timestamps as *ora solare* (fixed UTC+01, even in summer).
+    """
+    page = fetch_text(TUSCANY_LEVELS)
+    catalogue = fetch_json(TUSCANY_CATALOGUE).get('features') or []
+    if len(catalogue) < 150:
+        raise RuntimeError('SIR returned an incomplete active-idrometer catalogue')
+    positions = {str(f.get('properties', {}).get('id_stazione')):
+                 (f.get('geometry') or {}).get('coordinates')
+                 for f in catalogue}
+    routes = {river: lines_for(geojson, river) for river in ('Arno', 'Tevere')}
+    old = {str(s.get('id')): s for s in (previous or [])
+           if s.get('src') == 'it-sir-toscana'}
+    result = []
+    for match in re.finditer(r'\[\d+\]\s*=\s*new Array\(([^;]+)\);', page):
+        try:
+            fields = json.loads('[' + match.group(1) + ']')
+        except ValueError:
+            continue
+        if len(fields) < 14 or fields[1] not in routes:
+            continue
+        sid, river, name = fields[:3]
+        if re.search(r'\b(Cassa|Invaso)\b', name, re.I):
+            continue  # flood-retention basins are not the free river channel
+        coord = positions.get(str(sid))
+        if not coord or len(coord) < 2 or distance_km(coord[0], coord[1], routes[river]) > 1.5:
+            continue
+        value = number(fields[8])
+        try:
+            date = datetime.strptime(str(fields[13]), '%d/%m %H.%M').replace(
+                year=datetime.fromtimestamp(now, timezone(timedelta(hours=1))).year,
+                tzinfo=timezone(timedelta(hours=1)))
+            if date.timestamp() > now + 86400:
+                date = date.replace(year=date.year - 1)
+        except (TypeError, ValueError):
+            continue
+        if value is None or not now - 31 * 86400 <= date.timestamp() <= now + 900:
+            continue
+        observed = date.isoformat()
+        key = 'it-sir-toscana-' + str(sid)
+        point = {'t': observed, 'v': round(value * 100, 1)}
+        prior = old.get(key, {}).get('history') or []
+        if isinstance(prior, dict):
+            prior = prior.get('Pegelstand') or []
+        result.append({
+            'id': key, 'name': re.sub(r'\s*\((?:GPRS|RADIO)\).*$', '', name),
+            'river': river, 'country': 'IT', 'src': 'it-sir-toscana',
+            'source': 'it-sir-toscana', 'lat': coord[1], 'lon': coord[0],
+            'unit': 'cm', 'current': point,
+            'history': hourly(prior + [point], now, keep_days=31),
+            'items': [{'label': 'Pegelstand', 'value': point['v'],
+                       'unit': 'cm', 'time': observed}],
+            'license': 'CC BY-SA 4.0',
+            'license_url': 'https://creativecommons.org/licenses/by-sa/4.0/',
+            'attribution': 'Settore Idrologico e Geologico Regionale (SIR) – Regione Toscana',
+            'source_url': TUSCANY_LEVELS,
+            'data_note': 'Automatischer, unvalidierter Pegelstand in cm; kein amtliches Mittelwasser.',
+        })
+    if len(result) < 10:
+        raise RuntimeError(f'SIR returned only {len(result)} usable Arno/Tevere gauges')
+    return result
+
+
+def piedmont_po_levels(geojson: dict, now: float, previous: list | None = None):
+    """Official ARPA Piemonte Po gauges; hydrometric_level is metres, not °C."""
+    catalogue = fetch_json(PIEDMONT_BASE + 'pie_anag?page_size=10000')
+    if not isinstance(catalogue, list) or len(catalogue) < 300:
+        raise RuntimeError('ARPA Piemonte returned an incomplete station catalogue')
+    route = lines_for(geojson, 'Po')
+    candidates = [s for s in catalogue if str(s.get('river_name') or '').casefold() == 'po'
+                  and number(s.get('lng')) is not None and number(s.get('lat')) is not None
+                  and distance_km(number(s['lng']), number(s['lat']), route) <= 1.5]
+    if len(candidates) < 7:
+        raise RuntimeError(f'Only {len(candidates)} Piedmont Po stations match the main stem')
+    old = {str(s.get('id')): s for s in (previous or [])
+           if s.get('src') == 'it-arpa-piemonte'}
+
+    def station_readings(station):
+        code = str(station['station_code'])
+        payload = fetch_json(query_url(PIEDMONT_BASE + 'data_pie',
+                                       {'station_code': code, 'page_size': 10000}))
+        rows = payload.get('data') or []
+        if payload.get('total_pages', 0) > 1:
+            raise RuntimeError(f'Po gauge {code} response was truncated')
+        points = []
+        for row in rows:
+            value = number(row.get('hydrometric_level'))
+            observed = row.get('date')
+            if value is not None and observed and now - 31 * 86400 <= stamp(observed) <= now + 900:
+                points.append({'t': observed, 'v': round(value * 100, 1)})
+        return station, points
+
+    result = []
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = [executor.submit(station_readings, station) for station in candidates]
+        for future in as_completed(futures):
+            row, points = future.result()
+            code = str(row['station_code'])
+            key = 'it-arpa-piemonte-' + code
+            if not points:
+                if key in old:
+                    result.append(old[key])
+                continue
+            latest = max(points, key=lambda p: stamp(p['t']))
+            prior = old.get(key, {}).get('history') or []
+            if isinstance(prior, dict):
+                prior = prior.get('Pegelstand') or []
+            result.append({
+                'id': key, 'name': row.get('name') or f'Po {code}',
+                'river': 'Po', 'country': 'IT', 'src': 'it-arpa-piemonte',
+                'source': 'it-arpa-piemonte', 'lat': number(row['lat']),
+                'lon': number(row['lng']), 'unit': 'cm', 'current': latest,
+                'history': hourly(prior + points, now, keep_days=31),
+                'items': [{'label': 'Pegelstand', 'value': latest['v'],
+                           'unit': 'cm', 'time': latest['t']}],
+                'license': 'CC BY 4.0',
+                'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+                'attribution': 'ARPA Piemonte',
+                'source_url': PIEDMONT_BASE + 'data_pie?station_code=' + urllib.parse.quote(code),
+                'data_note': 'Hydrometrischer Pegelstand in cm; kein amtliches Mittelwasser.',
+            })
+    if len(result) < 5:
+        raise RuntimeError(f'ARPA Piemonte returned only {len(result)} usable Po gauges')
     return result
 
 
@@ -861,6 +1121,33 @@ def main():
     except Exception as exc:
         errors['it-arpa-lombardia'] = str(exc)[:240]
         sources['it-arpa-lombardia'] = [s for s in old_levels if s.get('src') == 'it-arpa-lombardia']
+    try:
+        sources['it-arpav'] = veneto_levels(geojson, now, old_levels)
+        print('ARPAV Po/Adige/Piave Pegel:', len(sources['it-arpav']))
+    except Exception as exc:
+        errors['it-arpav'] = str(exc)[:240]
+        sources['it-arpav'] = [s for s in old_levels if s.get('src') == 'it-arpav']
+    try:
+        sources['it-bolzano'], bolzano_temperatures = south_tyrol_adige(
+            geojson, now, old_levels, old_temperatures)
+        print('Bozen Adige Pegel/Temperatur:', len(sources['it-bolzano']),
+              len(bolzano_temperatures))
+    except Exception as exc:
+        errors['it-bolzano'] = str(exc)[:240]
+        sources['it-bolzano'] = [s for s in old_levels if s.get('src') == 'it-bolzano']
+        bolzano_temperatures = [s for s in old_temperatures if s.get('src') == 'it-bolzano']
+    try:
+        sources['it-sir-toscana'] = tuscany_levels(geojson, now, old_levels)
+        print('SIR Toscana Arno/Tevere Pegel:', len(sources['it-sir-toscana']))
+    except Exception as exc:
+        errors['it-sir-toscana'] = str(exc)[:240]
+        sources['it-sir-toscana'] = [s for s in old_levels if s.get('src') == 'it-sir-toscana']
+    try:
+        sources['it-arpa-piemonte'] = piedmont_po_levels(geojson, now, old_levels)
+        print('ARPA Piemonte Po Pegel:', len(sources['it-arpa-piemonte']))
+    except Exception as exc:
+        errors['it-arpa-piemonte'] = str(exc)[:240]
+        sources['it-arpa-piemonte'] = [s for s in old_levels if s.get('src') == 'it-arpa-piemonte']
 
     # A failed service never erases its last successful readings.
     merged = {str(s.get('id')): s for group in sources.values() for s in group if s.get('id')}
@@ -870,8 +1157,8 @@ def main():
         'updated': datetime.now(timezone.utc).isoformat(),
         'level_stations': list(merged.values()),
         'temperature_stations': [s for s in old_temperatures
-                                 if s.get('src') not in ('fr-hubeau-temperature', 'fr-synapses')]
-                                + french_temperatures + seine_temperatures,
+                                 if s.get('src') not in ('fr-hubeau-temperature', 'fr-synapses', 'it-bolzano')]
+                                + french_temperatures + seine_temperatures + bolzano_temperatures,
         'source_report': {
             'at-ktn': {'count': len(sources['at-ktn']), 'url': KTN_URL},
             'at-stmk': {'count': len(sources['at-stmk']), 'url': STMK_BASE},
@@ -888,6 +1175,14 @@ def main():
                                                   for s in seine_temperatures),
                             'source_url': SYNAPSES_PAGE},
             'it-arpa-lombardia': {'count': len(sources['it-arpa-lombardia']), 'dataset': ARPA_DATA},
+            'it-arpav': {'count': len(sources['it-arpav']), 'dataset': VENETO_LEVELS},
+            'it-bolzano': {'level_count': len(sources['it-bolzano']),
+                           'temperature_count': len(bolzano_temperatures),
+                           'dataset': SOUTH_TYROL_STATIONS},
+            'it-sir-toscana': {'count': len(sources['it-sir-toscana']),
+                               'dataset': TUSCANY_LEVELS, 'catalogue': TUSCANY_CATALOGUE},
+            'it-arpa-piemonte': {'count': len(sources['it-arpa-piemonte']),
+                                 'base_url': PIEDMONT_BASE},
         },
         'errors': errors,
         'note': 'Nur gemessene Pegel und Wassertemperaturen. Französische Pegelvergleiche stammen aus mindestens 300 Tagesmedianen amtlicher historischer Messungen derselben Station nach Aktivierung des aktuellen Höhenbezugs; kein amtliches Mittelwasser.',
