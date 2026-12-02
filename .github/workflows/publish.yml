@@ -8,6 +8,10 @@ on:
       - temperature_plausibility.py
       - collection_control.py
       - country_pipeline.py
+      # New river importers/geometry can ship a verified snapshot before the
+      # next scheduled measurement run. Hourly data commits use workflow_run.
+      - fetch_river_sensor_additions.py
+      - assets/data/temperature-rivers.geojson
   workflow_run:
     workflows: [Messwerte, Pegelhistorie ergänzen, Temperaturarchiv nachtragen]
     types: [completed]
