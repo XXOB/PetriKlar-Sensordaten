@@ -72,7 +72,7 @@ class ArchiveTests(unittest.TestCase):
         self.assertIsNone(feeds.temperature(''));self.assertIsNone(feeds.temperature(None));self.assertEqual(feeds.temperature('19,4'),19.4)
     def test_feed_failure_keeps_cached_original_dates(self):
         old=self.station('07:45')
-        with patch.object(feeds,'pegelonline',side_effect=OSError('test')),patch.object(feeds,'niz',return_value=[]),patch.object(feeds,'hlnug',return_value=[]),patch.object(international,'collect',return_value=[]):
+        with patch.object(feeds,'pegelonline',side_effect=OSError('test')),patch.object(feeds,'imgw_odra',return_value=[]),patch.object(feeds,'niz',return_value=[]),patch.object(feeds,'hlnug',return_value=[]),patch.object(international,'collect',return_value=[]):
             self.assertEqual(feeds.collect([old]),[old])
     def test_one_missing_po_coordinate_does_not_drop_the_other_stations(self):
         timestamp=datetime.now(ZoneInfo('Europe/Berlin')).isoformat()

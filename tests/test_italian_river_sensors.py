@@ -11,6 +11,44 @@ NOW = datetime(2026, 12, 2, 20, 0, tzinfo=timezone.utc).timestamp()
 
 
 class ItalianSensorTests(unittest.TestCase):
+    def test_arpae_po_water_temperature_is_kelvin_converted_and_main_stem_only(self):
+        boretto = '-/1055893,4490633/simnpr'
+        pontelagoscuro = '-/1160807,4488830/simnpr'
+        canal = '-/1160363,4488490/simnbo'
+        def station(sid, name, river, lon, lat):
+            return {'id': sid, 'name': name, 'subbasin': {'name': river},
+                    'geometry': {'coordinates': [lon, lat]}}
+        catalogue = [station(str(i), 'unrelated', 'OTHER', 0, 0) for i in range(100)]
+        catalogue.extend([
+            station(boretto, 'Boretto', 'PO', 10.558932, 44.906332),
+            station(pontelagoscuro, 'Pontelagoscuro', 'PO', 11.608072, 44.888296),
+            station(canal, 'Pontelagoscuro idrometro Boicelli', 'CANALE BOICELLI',
+                    11.603633, 44.884903),
+        ])
+        calls = []
+        def fetch(url, timeout=35):
+            calls.append(url)
+            if '/sensors/' in url:
+                return [{'station': sid} for sid in (boretto, pontelagoscuro, canal)]
+            if url.endswith('/stations'):
+                return catalogue
+            if '/lastdata/' in url:
+                return {'datetime': '2026-12-02T19:30:00Z',
+                        'value': 281.1 if boretto in url else 280.8}
+            if '/timeseries/' in url:
+                return [{'t': '2026-12-02T19:00:00Z', 'v': 281.0},
+                        {'t': '2026-12-02T19:30:00Z', 'v': None}]
+            raise AssertionError(url)
+        with patch.object(module, 'fetch_json', side_effect=fetch):
+            rows = module.arpae_po_temperatures(GEOJSON, NOW)
+        self.assertEqual({row['name'] for row in rows}, {'Boretto', 'Pontelagoscuro'})
+        self.assertEqual({row['name']: row['items'][0]['value'] for row in rows},
+                         {'Boretto': 7.95, 'Pontelagoscuro': 7.65})
+        self.assertTrue(all(row['river'] == 'Po' and row['country'] == 'IT' for row in rows))
+        self.assertTrue(all(row['items'][0]['unit'] == '°C' for row in rows))
+        self.assertTrue(all(row['history']['Wassertemperatur'] for row in rows))
+        self.assertTrue(any('/B13082' in url for url in calls))
+
     def test_bolzano_water_temperature_not_air_temperature(self):
         coords = [
             (1900, 'ADIGE A SALORNO', '46,243333', '11,20262'),

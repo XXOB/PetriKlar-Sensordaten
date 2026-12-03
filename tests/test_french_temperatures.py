@@ -50,15 +50,25 @@ class FrenchTemperatureTests(unittest.TestCase):
         self.assertEqual(stations[0]['items'][0]['time'], '2026-10-31T08:30:00+01:00')
         self.assertIn('date_debut_mesure=', fetch.call_args_list[1].args[0])
 
-    def test_dormant_catalogue_is_visible_but_never_colours_river(self):
+    def test_dormant_catalogue_is_removed_from_current_sensor_list(self):
         with patch.object(module, 'fetch_json', side_effect=[CATALOGUE, {'data': []}]):
             stations, candidates = module.france_temperatures(GEOJSON, NOW)
         self.assertEqual(candidates, 2)
-        self.assertEqual(len(stations), 2)
-        self.assertTrue(all(row['items'][0]['value'] is None for row in stations))
-        self.assertTrue(all(row['items'][0]['quality'] == 'unavailable' for row in stations))
+        self.assertEqual(stations, [])
 
-    def test_seine_historical_catalogue_stays_visible_without_fake_current_value(self):
+    def test_recently_interrupted_station_remains_and_recovers_automatically(self):
+        readings = {'data': [{'code_station': 'meuse',
+                              'date_mesure_temp': '2026-10-29',
+                              'heure_mesure_temp': '08:30:00',
+                              'resultat': 11.4, 'symbole_unite': '°C'}]}
+        with patch.object(module, 'fetch_json', side_effect=[CATALOGUE, readings]):
+            stations, candidates = module.france_temperatures(GEOJSON, NOW)
+        self.assertEqual(candidates, 2)
+        self.assertEqual([s['river'] for s in stations], ['Maas'])
+        self.assertEqual(stations[0]['items'][0]['value'], 11.4)
+        self.assertTrue(module.has_recent_temperature(stations[0], NOW))
+
+    def test_seine_historical_catalogue_is_not_presented_as_live_network(self):
         catalogue = {'data': [
             {'code_station': 'paris', 'libelle_station': 'La Seine à Paris',
              'libelle_cours_eau': 'La Seine', 'longitude': 2.25, 'latitude': 48.9},
@@ -68,11 +78,7 @@ class FrenchTemperatureTests(unittest.TestCase):
         with patch.object(module, 'fetch_json', side_effect=[catalogue, {'data': []}]):
             stations, count = module.france_temperatures(GEOJSON, NOW)
         self.assertEqual(count, 1)
-        self.assertEqual(stations[0]['river'], 'Seine')
-        self.assertEqual(stations[0]['id'], 'fr-hubeau-temp-paris')
-        self.assertIsNone(stations[0]['items'][0]['value'])
-        self.assertEqual(stations[0]['items'][0]['quality'], 'unavailable')
-        self.assertIn('24 Stunden', stations[0]['data_note'])
+        self.assertEqual(stations, [])
 
     def test_incomplete_observation_page_is_not_silently_accepted(self):
         with patch.object(module, 'fetch_json', side_effect=[CATALOGUE,
@@ -100,10 +106,7 @@ class FrenchTemperatureTests(unittest.TestCase):
         with patch.object(module, 'fetch_json', side_effect=catalogues):
             stations, count = module.france_temperatures(geometry, NOW)
         self.assertEqual(count, 4)
-        self.assertEqual({s['river'] for s in stations},
-                         {'Loire', 'Garonne', 'Dordogne', 'Rhône'})
-        self.assertTrue(all(s['items'][0]['value'] is None for s in stations))
-        self.assertTrue(all('sort=desc' in s['source_url'] for s in stations))
+        self.assertEqual(stations, [], 'catalogue alone must not create visible sensors')
 
     def test_multi_page_observations_are_read_before_station_is_marked_unavailable(self):
         first_url = module.query_url(module.HUB_TEMPERATURE + 'chronique', {
@@ -118,7 +121,7 @@ class FrenchTemperatureTests(unittest.TestCase):
             stations, _ = module.france_temperatures(GEOJSON, NOW)
         by_river = {s['river']: s for s in stations}
         self.assertEqual(by_river['Maas']['items'][0]['value'], 12.3)
-        self.assertIsNone(by_river['Mosel']['items'][0]['value'])
+        self.assertNotIn('Mosel', by_river)
 
     def test_temperature_additions_reach_live_and_current_packets(self):
         now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()

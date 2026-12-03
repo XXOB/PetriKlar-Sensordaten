@@ -53,6 +53,9 @@ ARPA_CURRENT_PAGE = 'https://www.dati.lombardia.it/api/views/647i-nhxk.json'
 ARPA_LOOKBACK_DAYS = 8
 VENETO_LEVELS = 'https://dati.ambienteveneto.it/stazioni.php?json=&sens=LIVIDRO'
 SOUTH_TYROL_STATIONS = 'https://api-weather.services.siag.it/api/v2/station?categoryId=2&format=json&lang=it'
+ARPAE_REALTIME = 'https://simc.arpae.it/meteozen/rt_data'
+ARPAE_WATER_TEMPERATURE = '254,0,0/1,-,-,-/B13082'  # instantaneous water, Kelvin
+ARPAE_PUBLIC_MAP = 'https://simc.arpae.it/rt_data/'
 TUSCANY_LEVELS = 'https://www.sir.toscana.it/monitoraggio/stazioni.php?type=idro'
 TUSCANY_CATALOGUE = ('https://geo.sir.toscana.it/geoserver/geo/ows?service=WFS&'
                      'version=1.0.0&request=GetFeature&typeName=geo%3Acf_idrometri&'
@@ -153,6 +156,14 @@ def hourly(points, now: float, keep_days: int = 8):
         if bucket not in buckets or ts > buckets[bucket][0]:
             buckets[bucket] = (ts, {'t': point['t'], 'v': value})
     return [entry[1] for entry in sorted(buckets.values(), key=lambda x: x[0])]
+
+
+def has_recent_temperature(station: dict, now: float, days: int = 8) -> bool:
+    readings = [item for item in station.get('items') or []
+                if item.get('label') == 'Wassertemperatur' and item.get('value') is not None]
+    history = (station.get('history') or {}).get('Wassertemperatur') or []
+    return any(now - days * 86400 <= stamp(point.get('time') or point.get('t')) <= now + 900
+               for point in readings + history)
 
 
 def ktn_levels(geojson: dict, now: float):
@@ -582,9 +593,10 @@ def france_levels(geojson: dict, now: float, previous_levels: list | None = None
 def france_temperatures(geojson: dict, now: float):
     """Import French main-river temperature observations and station metadata.
 
-    The station catalogue includes long-dormant thermometers. Catalogue presence
-    alone must never colour a river: stations without a recent reading get an
-    explicit unavailable item; the map applies its stricter freshness threshold.
+    The station catalogue includes long-dormant thermometers. Publish a sensor
+    only while it has a measurement in the last eight days; a temporarily
+    interrupted site remains visible, and a revived site returns automatically.
+    The map applies its stricter 24-hour colouring threshold.
     """
     boxes = (
         ('0,47.5,7.8,50.2', ('Maas', 'Mosel', 'Seine')),
@@ -675,11 +687,6 @@ def france_temperatures(geojson: dict, now: float):
     for code, points in by_code.items():
         history = hourly(points, now)
         if not history:
-            stations.append({**candidates[code],
-                             'items': [{'label': 'Wassertemperatur', 'value': None,
-                                        'unit': '°C', 'time': None,
-                                        'quality': 'unavailable'}],
-                             'history': {}})
             continue
         current = history[-1]
         stations.append({**candidates[code],
@@ -935,6 +942,82 @@ def south_tyrol_adige(geojson: dict, now: float, old_levels: list, old_temps: li
     return levels, temperatures
 
 
+def arpae_po_temperatures(geojson: dict, now: float):
+    """Measured Po water temperature from ARPAE's B13082 telemetry, not air.
+
+    The official source uses Kelvin and includes canals and port gauges. Only
+    Po main-stem stations close to the mapped line can colour that river.
+    """
+    route = lines_for(geojson, 'Po')
+    if not route:
+        raise RuntimeError('No mapped Po main-river line')
+    base = ARPAE_REALTIME + '/'
+    variable = ARPAE_WATER_TEMPERATURE
+    sensors = fetch_json(base + 'sensors/' + variable, timeout=30)
+    catalogue = fetch_json(base + 'stations', timeout=35)
+    if not isinstance(sensors, list) or not isinstance(catalogue, list) or len(catalogue) < 100:
+        raise RuntimeError('ARPAE returned an incomplete water-temperature catalogue')
+    ids = {str(row.get('station')) for row in sensors if isinstance(row, dict)}
+    start = datetime.fromtimestamp(now - 8 * 86400, timezone.utc).date().isoformat()
+    end = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
+    stations = []
+    for row in catalogue:
+        sid = str(row.get('id') or '')
+        if sid not in ids or (row.get('subbasin') or {}).get('name') != 'PO':
+            continue
+        name = str(row.get('name') or '')
+        if re.search(r'\b(conca|porto|canale|darsena)\b', name, re.I):
+            continue
+        coord = (row.get('geometry') or {}).get('coordinates') or []
+        if len(coord) < 2:
+            continue
+        lon, lat = number(coord[0]), number(coord[1])
+        if lon is None or lat is None or distance_km(lon, lat, route) > 1.5:
+            continue
+        try:
+            latest = fetch_json(base + 'lastdata/' + sid + '/' + variable, timeout=20)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:  # sensor exists in metadata but has no live series
+                continue
+            raise
+        if not isinstance(latest, dict):
+            continue
+        observed = latest.get('datetime')
+        kelvin = number(latest.get('value'))
+        if (kelvin is None or not 271.15 <= kelvin <= 313.15
+                or not now - 8 * 86400 <= stamp(observed) <= now + 900):
+            continue
+        current = {'t': observed, 'v': round(kelvin - 273.15, 2)}
+        try:
+            series = fetch_json(base + 'timeseries/' + sid + '/' + variable
+                                + '/' + start + '/' + end, timeout=30)
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            series = []  # retain the independently verified latest observation
+        if not isinstance(series, list):
+            series = []
+        history = hourly([{'t': p.get('t'), 'v': round(k - 273.15, 2)}
+                          for p in series if isinstance(p, dict)
+                          if (k := number(p.get('v'))) is not None and 271.15 <= k <= 313.15]
+                         + [current], now)
+        key = 'it-arpae-po-' + re.sub(r'[^A-Za-z0-9]+', '-', sid).strip('-')
+        stations.append({
+            'id': key, 'name': name, 'river': 'Po', 'country': 'IT',
+            'src': 'it-arpae', 'source': 'it-arpae', 'lat': lat, 'lon': lon,
+            'params': {'wt': True},
+            'items': [{'label': 'Wassertemperatur', 'value': current['v'],
+                       'unit': '°C', 'time': observed}],
+            'history': {'Wassertemperatur': history},
+            'license': 'CC BY 4.0',
+            'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+            'attribution': 'Arpae Emilia-Romagna (https://www.arpae.it/); Kelvin in °C umgerechnet',
+            'source_url': ARPAE_PUBLIC_MAP,
+            'data_note': 'Automatische, vorläufige Wassertemperaturmessung am Po; amtlicher Rohwert in Kelvin.',
+        })
+    if not stations:
+        raise RuntimeError('ARPAE returned no recent Po main-stem water temperatures')
+    return stations
+
+
 def tuscany_levels(geojson: dict, now: float, previous: list | None = None):
     """Live SIR hydrometry for the Arno and Tuscan upper Tevere.
 
@@ -1104,7 +1187,8 @@ def main():
     except Exception as exc:
         errors['fr-hubeau-temperature'] = str(exc)[:240]
         french_temperatures = [s for s in old_temperatures
-                               if s.get('src') == 'fr-hubeau-temperature']
+                               if s.get('src') == 'fr-hubeau-temperature'
+                               and has_recent_temperature(s, now)]
         candidate_count = None
         live_count = sum(s['items'][0]['value'] is not None for s in french_temperatures)
     try:
@@ -1137,6 +1221,13 @@ def main():
         sources['it-bolzano'] = [s for s in old_levels if s.get('src') == 'it-bolzano']
         bolzano_temperatures = [s for s in old_temperatures if s.get('src') == 'it-bolzano']
     try:
+        arpae_temperatures = arpae_po_temperatures(geojson, now)
+        print('ARPAE Po-Wassertemperatur:', len(arpae_temperatures))
+    except Exception as exc:
+        errors['it-arpae'] = str(exc)[:240]
+        arpae_temperatures = [s for s in old_temperatures
+                             if s.get('src') == 'it-arpae' and has_recent_temperature(s, now)]
+    try:
         sources['it-sir-toscana'] = tuscany_levels(geojson, now, old_levels)
         print('SIR Toscana Arno/Tevere Pegel:', len(sources['it-sir-toscana']))
     except Exception as exc:
@@ -1157,8 +1248,10 @@ def main():
         'updated': datetime.now(timezone.utc).isoformat(),
         'level_stations': list(merged.values()),
         'temperature_stations': [s for s in old_temperatures
-                                 if s.get('src') not in ('fr-hubeau-temperature', 'fr-synapses', 'it-bolzano')]
-                                + french_temperatures + seine_temperatures + bolzano_temperatures,
+                                 if s.get('src') not in ('fr-hubeau-temperature', 'fr-synapses',
+                                                         'it-bolzano', 'it-arpae')]
+                                + french_temperatures + seine_temperatures + bolzano_temperatures
+                                + arpae_temperatures,
         'source_report': {
             'at-ktn': {'count': len(sources['at-ktn']), 'url': KTN_URL},
             'at-stmk': {'count': len(sources['at-stmk']), 'url': STMK_BASE},
@@ -1179,6 +1272,8 @@ def main():
             'it-bolzano': {'level_count': len(sources['it-bolzano']),
                            'temperature_count': len(bolzano_temperatures),
                            'dataset': SOUTH_TYROL_STATIONS},
+            'it-arpae': {'temperature_count': len(arpae_temperatures),
+                         'dataset': ARPAE_REALTIME + '/apidoc'},
             'it-sir-toscana': {'count': len(sources['it-sir-toscana']),
                                'dataset': TUSCANY_LEVELS, 'catalogue': TUSCANY_CATALOGUE},
             'it-arpa-piemonte': {'count': len(sources['it-arpa-piemonte']),
