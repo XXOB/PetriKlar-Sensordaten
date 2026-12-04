@@ -22,6 +22,21 @@ garantiert.
 
 Tests: `python -m unittest discover -s tests -v`
 
+## Meeresbojen (04.12.2026)
+
+`marine_public_buoys.py` ergänzt die BSH-MARNET-Stationen um die offenen
+Meerwassertemperaturen des [Irish Marine Institute](https://erddap.marine.ie/erddap/info/IWBNetwork/index.html)
+(ERDDAP, CC BY 4.0), des [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/open-data-manual-wfs-examples-and-guidelines)
+(WFS, CC BY 4.0) und des [SMHI](https://opendata.smhi.se/ocobs/resources/parameter)
+(Ocean Observations API). Der stündliche Messwerte-Lauf fragt jede Quelle einmal
+ab und bewahrt die Original-Messzeit. Nur Werte aus den letzten 24 Stunden
+werden aufgenommen; Archivstandorte, Fähren, Hafen- und Fjordstationen sowie
+SMHI-Qualitätskennzeichen Y bleiben ausgeschlossen. Ungeprüfte SMHI-Werte (O)
+werden als vorläufig markiert. Irische und finnische Daten sind offiziell als
+Oberflächentemperatur beschrieben; weil keine exakte Messtiefe vorliegt, wird
+keine erfunden. Die Meereskarte verwendet für diese Quellen einen erweiterten
+Natural-Earth-Ozean-/Landmaskenausschnitt über Europa und färbt niemals Land.
+
 ## Nachbarländer (26.08.2026)
 
 `international_temperature_sources.py` ergänzt die vorhandenen Adapter:

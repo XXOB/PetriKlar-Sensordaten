@@ -1520,6 +1520,23 @@ def process_marnet_metadata():
     return results
 
 
+def process_public_marine_buoys():
+    """Credential-free Irish, Finnish and Swedish near-surface buoy networks."""
+    from marine_public_buoys import irish_buoys, fmi_buoys, smhi_buoys
+    results=[]
+    for label, fetcher in (("IE/Marine Institute", irish_buoys),
+                           ("FI/FMI", fmi_buoys), ("SE/SMHI", smhi_buoys)):
+        try:
+            rows=fetcher()
+            for row in rows:
+                row["updated"]=now_text()
+            results.extend(rows)
+            print(f"[Meeresbojen {label}] {len(rows)} frische Wassertemperaturen")
+        except Exception as error:
+            print(f"::warning::Meeresbojen {label}: {error}")
+    return results
+
+
 # ------------------------------------------ Schweiz (BAFU Datenplattform) ----
 BAFU_API = "https://data.bafu.admin.ch/api"
 
@@ -1883,7 +1900,7 @@ def write_json(stations, temperature_supplement=()):
 # (Isar, Spree, Havel ...) von den Karten. Jetzt bleiben die zuletzt
 # gelesenen Werte einer ausgefallenen Quelle mit ihrem echten Zeitstempel
 # erhalten, hoechstens 48 Stunden; die Karten blenden zu alte Werte selbst aus.
-GERMAN_SOURCES_TO_RETAIN=("gkd","berlin","undine","brandenburg","sachsen","nlwkn","lanuv-nrw","hamburg-wgmn","saarland-live","hlnug","bsh-marnet","rlp-gus")
+GERMAN_SOURCES_TO_RETAIN=("gkd","berlin","undine","brandenburg","sachsen","nlwkn","lanuv-nrw","hamburg-wgmn","saarland-live","hlnug","bsh-marnet","rlp-gus","marine-institute","fmi-marine","smhi-marine")
 RETAIN_FAILED_SOURCE_H=48
 
 def retain_failed_german_sources(stations):
@@ -2068,6 +2085,7 @@ def main():
         results.extend(process_marnet_metadata())
     except Exception as e:
         print(f"      FEHLER BSH/MARNET: {e}")
+    results.extend(process_public_marine_buoys())
     # Im Messwerte-Lauf (PETRIKLAR_COUNTRY=DE) holen eigene Schritte die
     # Schweiz, die Niederlande und Oesterreich; hier nur ohne diesen Schalter.
     if not nur_deutschland():
