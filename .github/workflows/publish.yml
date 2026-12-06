@@ -16,6 +16,7 @@ on:
       - fetch_air_temperature.py
       - air-temperature-current.json
       - assets/data/temperature-rivers.geojson
+      - assets/data/spanish-river-stations.json
   workflow_run:
     workflows: [Messwerte, Pegelhistorie ergänzen, Temperaturarchiv nachtragen]
     types: [completed]
@@ -68,7 +69,7 @@ jobs:
           cp europe-temperature.json europe-level.json europe-directory.json _site/
           cp -r packets _site/
           mkdir -p _site/assets/data
-          for file in lfu-brandenburg-current.json extra-sensors.json river-sensor-additions.json uk-river-sensors.json uk-river-temperatures.json; do
+          for file in lfu-brandenburg-current.json extra-sensors.json river-sensor-additions.json uk-river-sensors.json uk-river-temperatures.json spanish-river-stations.json; do
             [ ! -f "assets/data/$file" ] || cp "assets/data/$file" _site/assets/data/
           done
           cp wassertemperatur_verlauf.json _site/

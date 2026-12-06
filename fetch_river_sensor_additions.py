@@ -495,12 +495,17 @@ def attach_french_history_baselines(stations: list, previous_levels: list, now: 
                 print(f"::warning::Hub'Eau historical H {station['id']}: {str(exc)[:120]}")
 
 
+FRENCH_LEVEL_RIVERS = (
+    ('Maas', 'La Meuse'), ('Mosel', 'La Moselle'), ('Rhône', 'Le Rhône'),
+    ('Loire', 'La Loire'), ('Dordogne', 'La Dordogne'),
+)
+
+
 def france_levels(geojson: dict, now: float, previous_levels: list | None = None):
-    sources = [('Maas', 'La Meuse'), ('Mosel', 'La Moselle'), ('Rhône', 'Le Rhône')]
     previous_by_id = {str(row.get('id')): row for row in (previous_levels or [])
                       if row.get('src') == 'fr-hubeau'}
     grouped = {}
-    for river, label in sources:
+    for river, label in FRENCH_LEVEL_RIVERS:
         route = lines_for(geojson, river)
         if not route:
             raise RuntimeError(f'No mapped line for {river}')
@@ -1172,7 +1177,7 @@ def main():
         sources['at-stmk'] = [s for s in old_levels if s.get('src') == 'at-stmk']
     try:
         sources['fr-hubeau'] = france_levels(geojson, now, old_levels)
-        print('Hub’Eau Maas/Mosel/Rhône Pegel:', len(sources['fr-hubeau']),
+        print('Hub’Eau französische Hauptfluss-Pegel:', len(sources['fr-hubeau']),
               'davon mit historischem Tagesmedian-Vergleich:',
               sum(bool(s.get('history_baseline')) for s in sources['fr-hubeau']))
     except Exception as exc:

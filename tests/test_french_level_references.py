@@ -117,14 +117,14 @@ class FrenchLevelReferenceTests(unittest.TestCase):
         self.assertNotIn('history', packet['stations'][0])
 
     def test_timed_out_hubeau_batch_keeps_older_stations(self):
-        rivers = ('Maas', 'Mosel', 'Rhône')
+        rivers = ('Maas', 'Mosel', 'Rhône', 'Loire', 'Dordogne')
         geometry = {'features': [
             {'properties': {'name': river}, 'geometry': {'type': 'LineString',
              'coordinates': [[5.0 + index, 48.0], [5.2 + index, 48.0]]}}
             for index, river in enumerate(rivers)]}
         old = []
         def sites(label):
-            index = ('La Meuse', 'La Moselle', 'Le Rhône').index(label)
+            index = ('La Meuse', 'La Moselle', 'Le Rhône', 'La Loire', 'La Dordogne').index(label)
             river = rivers[index]
             records = []
             for number in range(4):
@@ -137,10 +137,10 @@ class FrenchLevelReferenceTests(unittest.TestCase):
         with patch.object(feeds, 'hubeau_sites', side_effect=sites), \
              patch.object(feeds, 'fetch_json', side_effect=TimeoutError('temporary')), \
              patch.object(feeds, 'attach_french_history_baselines'):
-            for label in ('La Meuse', 'La Moselle', 'Le Rhône'):
+            for label in ('La Meuse', 'La Moselle', 'Le Rhône', 'La Loire', 'La Dordogne'):
                 sites(label)
             result = feeds.france_levels(geometry, NOW, old)
-        self.assertEqual(len(result), 12)
+        self.assertEqual(len(result), 20)
         self.assertEqual({s['river'] for s in result}, set(rivers))
 
 

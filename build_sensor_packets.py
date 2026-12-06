@@ -47,7 +47,9 @@ def current_level_packet(levels, generated_at):
             'stations': [{k: v for k, v in station.items() if k != 'history'}
                          for station in levels.get('stations', [])],
             'generated_at': generated_at, 'initialOnly': True,
-            'measurement_status': measurement_health(levels.get('stations', []), 'level', datetime.now(timezone.utc).timestamp())}
+            'measurement_status': measurement_health(
+                [s for s in levels.get('stations', []) if not s.get('catalogue_only')],
+                'level', datetime.now(timezone.utc).timestamp())}
 
 
 def retain(points, now):
@@ -225,6 +227,16 @@ def build(root, output):
             station['history']=history if isinstance(history,list) else []
             key=str(station['id'])
             level_rows[key]=merge_level(level_rows[key],station) if key in level_rows else station
+    # The Spanish MITECO catalogue describes the measurement sites, not the
+    # measurements. Keep these clickable but separate from actual readings.
+    spanish_catalogue=read(root/'assets/data/spanish-river-stations.json')
+    for row in spanish_catalogue.get('stations', []):
+        if row.get('id') and row.get('catalogue_only') is True:
+            level_rows.setdefault(str(row['id']), {
+                **row, 'current': {}, 'history': [],
+                'attribution': spanish_catalogue.get('attribution'),
+                'license': spanish_catalogue.get('license'),
+            })
     level_updates=[value for value in (levels.get('fetched_at'),europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated')) if value]
     newest_level_update=max(level_updates,key=stamp_of) if level_updates else levels.get('fetched_at')
     levels={**levels,'fetched_at':newest_level_update,'stations':list(level_rows.values())}
@@ -306,7 +318,7 @@ def build(root, output):
     collection=read(root/'collection-status.json')
     write(output/'data-health.json',{'schema':1,'generated_at':generated_at,'collection':collection,
         'temperature':measurement_health(temperatures,'temperature',now),
-        'level':measurement_health(levels.get('stations',[]),'level',now)})
+        'level':measurement_health([s for s in levels.get('stations',[]) if not s.get('catalogue_only')],'level',now)})
     # Monatsverlauf der Pegel getrennt ablegen: die Wochenkarte bleibt klein,
     # die 30-Tage-Ansicht laedt diese Datei nur bei Bedarf.
     write(output/'level-history.json',{'fetched_at':levels.get('fetched_at'),'packed_history':True,
@@ -317,6 +329,8 @@ def build(root, output):
     archive_by_id={str(s['id']):s.get('values',[]) for s in archive.get('stations',[])}
     for kind,stations in [('temperature',temperatures),('level',levels.get('stations',[]))]:
         for station in stations:
+            if station.get('catalogue_only'):
+                continue
             key=hashlib.sha256(str(station['id']).encode()).hexdigest()[:24]
             route=f'{kind}/{key}.json'
             write(output/route,station)
