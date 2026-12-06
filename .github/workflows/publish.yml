@@ -15,6 +15,7 @@ on:
       - fetch_wasserwerte.py
       - bsh_marnet.py
       - fetch_air_temperature.py
+      - tools/publish_alps_temperature.py
       - air-temperature-current.json
       - assets/data/temperature-rivers.geojson
       - assets/data/spanish-river-stations.json
@@ -84,6 +85,14 @@ jobs:
         if: steps.publish_check.outputs.ready == 'true'
         timeout-minutes: 2
         run: python tools/publish_latest_syvel.py --site _site
+
+      - name: Feines DWD-Lufttemperaturbild für die Alpen erzeugen
+        if: steps.publish_check.outputs.ready == 'true'
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          python -m pip install --only-binary=:all: "eccodes>=2.40,<3" "numpy>=2,<3" "scipy>=1.14,<2" "Pillow>=11,<14"
+          python tools/publish_alps_temperature.py --out _site/air-temperature-alps.json
 
       - name: GitHub Pages konfigurieren
         if: steps.publish_check.outputs.ready == 'true'
