@@ -1521,11 +1521,13 @@ def process_marnet_metadata():
 
 
 def process_public_marine_buoys():
-    """Credential-free Irish, Finnish and Swedish near-surface buoy networks."""
-    from marine_public_buoys import irish_buoys, fmi_buoys, smhi_buoys
+    """Public near-surface European marine networks."""
+    from marine_public_buoys import irish_buoys, fmi_buoys, smhi_buoys, ndbc_buoys, ogs_buoys, arpae_buoys, cmems_buoys
     results=[]
     for label, fetcher in (("IE/Marine Institute", irish_buoys),
-                           ("FI/FMI", fmi_buoys), ("SE/SMHI", smhi_buoys)):
+                           ("FI/FMI", fmi_buoys), ("SE/SMHI", smhi_buoys),
+                           ("UK/NOAA-NDBC", ndbc_buoys), ("IT/OGS", ogs_buoys),
+                           ("IT/Arpae", arpae_buoys), ("Mittelmeer/Copernicus Marine", cmems_buoys)):
         try:
             rows=fetcher()
             for row in rows:
@@ -1900,7 +1902,7 @@ def write_json(stations, temperature_supplement=()):
 # (Isar, Spree, Havel ...) von den Karten. Jetzt bleiben die zuletzt
 # gelesenen Werte einer ausgefallenen Quelle mit ihrem echten Zeitstempel
 # erhalten, hoechstens 48 Stunden; die Karten blenden zu alte Werte selbst aus.
-GERMAN_SOURCES_TO_RETAIN=("gkd","berlin","undine","brandenburg","sachsen","nlwkn","lanuv-nrw","hamburg-wgmn","saarland-live","hlnug","bsh-marnet","rlp-gus","marine-institute","fmi-marine","smhi-marine")
+GERMAN_SOURCES_TO_RETAIN=("gkd","berlin","undine","brandenburg","sachsen","nlwkn","lanuv-nrw","hamburg-wgmn","saarland-live","hlnug","bsh-marnet","rlp-gus","marine-institute","fmi-marine","smhi-marine","ndbc-marine","ogs-marine","arpae-marine","cmems-marine")
 RETAIN_FAILED_SOURCE_H=48
 
 def retain_failed_german_sources(stations):

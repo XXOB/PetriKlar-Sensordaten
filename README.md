@@ -37,6 +37,34 @@ Oberflächentemperatur beschrieben; weil keine exakte Messtiefe vorliegt, wird
 keine erfunden. Die Meereskarte verwendet für diese Quellen einen erweiterten
 Natural-Earth-Ozean-/Landmaskenausschnitt über Europa und färbt niemals Land.
 
+### Weitere Messnetze (06.12.2026)
+
+- [NOAA/NDBC – Met Office](https://www.ndbc.noaa.gov/data/latest_obs/latest_obs.txt):
+  aktuelles Bulletin für verifizierte verankerte Bojen und Feuerschiffe im
+  Nordostatlantik, Ärmelkanal und an der südlichen Nordsee. WTMP,
+  Originalzeit in UTC, keine mobilen Plattformen. Vorläufige Daten.
+- [OGS ERDDAP](https://nodc.ogs.it/erddap/info/index.html):
+  E2M3A in der Südadria (CTD SBE37O, 2 m) und MAMBO 2–4 bei frischen
+  oberflächennahen Messungen. Nur gemessene Temperatur und QC 1/2.
+  MALO 1–4 sind Lagunenbojen und färben die Adria nicht.
+- [Arpae Emilia-Romagna](https://www.arpae.it/it/temi-ambientali/mare/dati-e-indicatori/rete-di-monitoraggio-meteo-marina):
+  Calipso und Nausicaa 2 (letztere bei Veröffentlichung neuer Werte).
+  Nur die explizite 30-minütige Wasseroberflächentemperatur der beiden
+  Offshore-Bojen; keine Hafen-, Lagunen- oder Flusswerte.
+- [Copernicus Marine In Situ (DOI 10.48670/moi-00044)](https://doi.org/10.48670/moi-00044):
+  Canal de Ibiza (SOCIB), Heraklion (HCMR/POSEIDON) und Vida (NIB).
+  Ausschließlich feste Bojen mit festen oberflächennahen Messhorizonten und
+  Originalzeit; keine Modelle, Satellitendaten oder Hafenstationen. Der
+  optionale NetCDF-Leser wird im Messwerte-Workflow eingerichtet.
+
+Nicht veröffentlicht: Für [Portus/POEM](https://poem.puertos.es/) ist der
+Echtzeitabruf technisch bestätigt (z. B. Dragonera), die Weiterveröffentlichung
+in PetriKlar aber nicht geklärt. [Meetnet Vlaamse Banken](https://api.meetnetvlaamsebanken.be/V2-help/)
+und [CANDHIS](https://candhis.cerema.fr/doc/04_Candhis_API_v1_Utilisateur.pdf)
+benötigen Zugangsdaten beziehungsweise einen API-Schlüssel. Die frei
+abrufbare E-SURFMAR-Übersicht lieferte bei Prüfung kein frisches Ersatzpaket
+für die französischen und spanischen Mittelmeerstationen.
+
 ## Nachbarländer (26.08.2026)
 
 `international_temperature_sources.py` ergänzt die vorhandenen Adapter:

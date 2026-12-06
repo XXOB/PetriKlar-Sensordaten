@@ -88,6 +88,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pyproj beautifulsoup4
 
+      - name: Optionalen Leser für Copernicus-Meeresmessungen installieren
+        timeout-minutes: 3
+        continue-on-error: true
+        run: python -m pip install --only-binary=:all: "netCDF4>=1.7.2,<1.8"
+
       - name: Deutsche Temperaturadapter pruefen
         timeout-minutes: 2
         run: |
@@ -95,6 +100,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_lfu_brandenburg_temperature.py' -v
           python -m unittest discover -s tests -p 'test_lahn_temperature.py' -v
           python -m unittest discover -s tests -p 'test_temperature_snapshot_recovery.py' -v
+          python -m unittest discover -s tests -p 'test_marine_public_buoys.py' -v
 
       - name: Oesterreich
         timeout-minutes: 12

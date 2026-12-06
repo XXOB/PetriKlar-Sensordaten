@@ -1,4 +1,5 @@
 import json
+import importlib.util
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -62,6 +63,66 @@ class PublicMarineBuoysTest(unittest.TestCase):
         self.assertIsNone(marine.valid(9, NOW+timedelta(minutes=1), NOW))
         self.assertIsNone(marine.valid(9, NOW-timedelta(hours=24), NOW))
         self.assertIsNone(marine.valid(float("nan"), NOW, NOW))
+
+    def test_ndbc_only_fixed_verified_stations_and_original_time(self):
+        blob = (b"#STN LAT LON YYYY MM DD hh mm WTMP\n"
+                b"#text deg deg yr mo day hr mn degC\n"
+                b"62029 48.720 -12.430 2026 12 04 20 00 14.1\n"
+                b"62081 41.000 -13.550 2026 12 04 20 00 15.1\n"
+                b"64045 59.150 -11.790 2026 12 04 20 00 MM\n"
+                b"64046 60.483 -4.167 2026 12 02 20 00 11.1\n"
+                b"62999 48.720 -12.430 2026 12 04 20 00 17.1\n")
+        rows = marine.ndbc_buoys(NOW, lambda _: blob)
+        self.assertEqual([r["id"] for r in rows], ["marine-ndbc-62029"])
+        self.assertEqual(rows[0]["items"][0]["time"], "2026-12-04T20:00:00Z")
+        self.assertEqual(rows[0]["items"][0]["quality"], "provisional")
+
+    def test_ogs_uses_ctd_shallow_horizon_and_measured_good_values(self):
+        blob = (b"time,latitude,longitude,depth,TEMP,TEMP_QC,sensor_id\n"
+                b"UTC,degrees_north,degrees_east,m,degC,,\n"
+                b"2026-12-04T20:59:00Z,41.5277,18.0824167,2,15.2,0,SBE37O\n"
+                b"2026-12-04T20:58:00Z,41.5277,18.0824167,2,15.3,1,SAMI\n"
+                b"2026-12-04T20:57:00Z,41.5277,18.0824167,35,13.3,1,SBE37O\n"
+                b"2026-12-04T20:30:00Z,41.5277,18.0824167,2,15.4,1,SBE37O\n")
+        rows = marine.ogs_buoy("E2M3A_TS", NOW, lambda _: blob)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["marine_temperature_depth_m"], 2)
+        self.assertEqual(rows[0]["items"][0]["value"], 15.4)
+
+    def test_arpae_utc_surface_parameter_and_whitelist(self):
+        row = {"_id": "53450", "anagrafica": {"nome": "Calipso", "geometry": {"coordinates": [12.521833, 44.428667]}},
+               "dati": {"20261204": {"1930": {"temperatura_acqua_mare_media_30min": 12.1},
+                                     "2000": {"temperatura_aria": 8.3}}}}
+        blob = json.dumps({"_items": [dict(row, _id="lagoon"), row]}).encode()
+        rows = marine.arpae_buoys(NOW, lambda _: blob)
+        self.assertEqual([r["id"] for r in rows], ["marine-it-arpae-53450"])
+        self.assertEqual(rows[0]["items"][0]["time"], "2026-12-04T19:30:00Z")
+
+    @unittest.skipUnless(importlib.util.find_spec("netCDF4"), "optional NetCDF reader")
+    def test_cmems_uses_fixed_shallow_channel_and_valid_timestamps(self):
+        from netCDF4 import Dataset
+        ds = Dataset("test.nc", "w", format="NETCDF3_CLASSIC", memory=16384)
+        ds.platform_code = "61141"
+        ds.source = "moored surface buoy"
+        ds.license = marine.CMEMS_LICENSE
+        ds.createDimension("TIME", 3)
+        ds.createDimension("DEPTH", 2)
+        ds.createVariable("LATITUDE", "f8")[:] = 38.8138
+        ds.createVariable("LONGITUDE", "f8")[:] = .808467
+        depth = ds.createVariable("DEPH", "f8", ("DEPTH",))
+        depth.units = "m"
+        depth[:] = [-1, 25]
+        time = ds.createVariable("TIME", "f8", ("TIME",))
+        time.units = "days since 1950-01-01T00:00:00Z"
+        epoch = datetime(1950, 1, 1, tzinfo=timezone.utc)
+        time[:] = [(NOW-epoch-timedelta(hours=h)).total_seconds()/86400 for h in (2,1,-1)]
+        ds.createVariable("TIME_QC", "i1", ("TIME",))[:] = [1,1,1]
+        temp = ds.createVariable("TEMP", "f8", ("TIME","DEPTH"))
+        temp.units = "degrees_C"
+        temp[:] = [[18,14],[19,15],[20,16]]
+        ds.createVariable("TEMP_QC", "i1", ("TIME","DEPTH"))[:] = [[1,1],[4,1],[1,1]]
+        self.assertEqual(marine.cmems_readings(bytes(ds.close()), "61141", NOW),
+                         {NOW-timedelta(hours=2): (18.0, False)})
 
 
 if __name__ == "__main__":
