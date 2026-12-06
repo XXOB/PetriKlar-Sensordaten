@@ -245,6 +245,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_french_level_references.py' -v
           python -m unittest discover -s tests -p 'test_french_temperatures.py' -v
           python -m unittest discover -s tests -p 'test_synapses_temperatures.py' -v
+          python -m unittest discover -s tests -p 'test_duero_temperatures.py' -v
           python fetch_river_sensor_additions.py || {
             echo "::warning::Zusatz-Pegel nicht vollstaendig aktualisiert; letzter Stand bleibt erhalten."
             test -s assets/data/river-sensor-additions.json

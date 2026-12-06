@@ -62,6 +62,9 @@ TUSCANY_CATALOGUE = ('https://geo.sir.toscana.it/geoserver/geo/ows?service=WFS&'
                      'maxFeatures=300000&outputFormat=application%2Fjson&srsName=EPSG%3A4326')
 PIEDMONT_BASE = 'https://utility.arpa.piemonte.it/api_realtime/'
 ITALIAN_RIVERS = ('Po', 'Adige', 'Tevere', 'Arno', 'Piave')
+DUERO_SAICA_TABLE = 'https://sirca.chduero.es/tablas-estaciones/saica'
+DUERO_SAICA_WFS = 'https://sirca.chduero.es/geoserver/intranet-mysql/ows'
+DUERO_SAICA_SOURCE = 'es-chd-saica'
 
 
 def read_json(path: Path, default):
@@ -762,6 +765,65 @@ def synapses_temperatures(geojson: dict, now: float):
     return stations
 
 
+def parse_duero_temperatures(payload: dict, geojson: dict, now: float, previous: list):
+    """Official SAICA provisional water temperatures (not the TA air sensor)."""
+    route = lines_for(geojson, 'Duero')
+    features = payload.get('features')
+    if not route or not isinstance(features, list) or not features:
+        raise ValueError('Missing Duero geodata or SAICA station data')
+    rows = {s['id']: s for s in previous if s.get('src') == DUERO_SAICA_SOURCE
+            and has_recent_temperature(s, now)}
+    for feature in features:
+        p = feature.get('properties') or {}
+        station = str(p.get('id') or '')
+        if (str(p.get('river') or '').strip().casefold() != 'duero'
+                or not re.fullmatch(r'EC\d+', station) or number(p.get('comm')) != 0
+                or not str(p.get('id_te') or '').startswith(station + '_')):
+            continue
+        temp, seconds = number(p.get('te_value')), number(p.get('timestamp'))
+        # A negative value from this freshwater network is not used to colour a river.
+        if temp is None or not 0 <= temp <= 35 or seconds is None or not now-86400 <= seconds <= now+900:
+            continue
+        geom = feature.get('geometry') or {}
+        coordinates = geom.get('coordinates') or []
+        if geom.get('type') != 'Point' or len(coordinates) < 2:
+            continue
+        lon, lat = map(number, coordinates[:2])
+        if lon is None or lat is None or distance_km(lon, lat, route) > .3:
+            continue
+        sid = DUERO_SAICA_SOURCE + '-' + station.lower()
+        old = rows.get(sid, {})
+        observed = datetime.fromtimestamp(seconds, timezone.utc).isoformat()
+        prior = (old.get('history') or {}).get('Wassertemperatur', [])
+        if not prior:
+            prior = [{'t': i['time'], 'v': i['value']} for i in old.get('items', [])
+                     if i.get('time') and i.get('value') is not None]
+        history = hourly(prior + [{'t': observed, 'v': temp}], now, keep_days=8)
+        if not history:
+            continue
+        latest = history[-1]
+        rows[sid] = {
+            'id': sid, 'name': str(p.get('station') or p.get('location') or station),
+            'lat': lat, 'lon': lon, 'river': 'Duero', 'country': 'ES', 'src': DUERO_SAICA_SOURCE,
+            'source_url': DUERO_SAICA_TABLE, 'attribution': 'Confederación Hidrográfica del Duero · SIRCA/SAICA',
+            'data_note': 'Vorläufige Wassertemperatur der amtlichen Messstelle (SIRCA/SAICA).',
+            'params': {'wt': True},
+            'items': [{'label': 'Wassertemperatur', 'value': latest['v'], 'time': latest['t'],
+                       'unit': '°C', 'provisional': True}],
+            'history': {'Wassertemperatur': history},
+        }
+    return list(rows.values())
+
+
+def duero_temperatures(geojson: dict, now: float, previous: list):
+    url = query_url(DUERO_SAICA_WFS, {
+        'service': 'WFS', 'version': '1.1.0', 'request': 'GetFeature',
+        'typename': 'intranet-mysql:INTRANET_TiempoRealSaica',
+        'outputFormat': 'application/json', 'srsname': 'EPSG:4326',
+    })
+    return parse_duero_temperatures(fetch_json(url,timeout=12),geojson,now,previous)
+
+
 def arpa_levels(geojson: dict, now: float):
     # ARPA's map is a no-column visualization. Its public backing table is nf78-nj6b.
     meta = fetch_json(query_url(ARPA_META, {
@@ -1205,6 +1267,13 @@ def main():
         errors['fr-synapses'] = str(exc)[:240]
         seine_temperatures = [s for s in old_temperatures if s.get('src') == 'fr-synapses']
     try:
+        duero = duero_temperatures(geojson, now, old_temperatures)
+        print('SIRCA/SAICA Duero-Wassertemperatur:', len(duero))
+    except Exception as exc:
+        errors[DUERO_SAICA_SOURCE] = str(exc)[:240]
+        duero = [s for s in old_temperatures if s.get('src') == DUERO_SAICA_SOURCE
+                 and has_recent_temperature(s, now)]
+    try:
         sources['it-arpa-lombardia'] = arpa_levels(geojson, now)
         print('ARPA Lombardia Ticino-Pegel:', len(sources['it-arpa-lombardia']))
     except Exception as exc:
@@ -1254,9 +1323,9 @@ def main():
         'level_stations': list(merged.values()),
         'temperature_stations': [s for s in old_temperatures
                                  if s.get('src') not in ('fr-hubeau-temperature', 'fr-synapses',
-                                                         'it-bolzano', 'it-arpae')]
+                                                         'it-bolzano', 'it-arpae', DUERO_SAICA_SOURCE)]
                                 + french_temperatures + seine_temperatures + bolzano_temperatures
-                                + arpae_temperatures,
+                                + arpae_temperatures + duero,
         'source_report': {
             'at-ktn': {'count': len(sources['at-ktn']), 'url': KTN_URL},
             'at-stmk': {'count': len(sources['at-stmk']), 'url': STMK_BASE},
@@ -1272,6 +1341,7 @@ def main():
                             'measured_count': sum(s['items'][0]['value'] is not None
                                                   for s in seine_temperatures),
                             'source_url': SYNAPSES_PAGE},
+            DUERO_SAICA_SOURCE: {'count': len(duero), 'source_url': DUERO_SAICA_TABLE},
             'it-arpa-lombardia': {'count': len(sources['it-arpa-lombardia']), 'dataset': ARPA_DATA},
             'it-arpav': {'count': len(sources['it-arpav']), 'dataset': VENETO_LEVELS},
             'it-bolzano': {'level_count': len(sources['it-bolzano']),
