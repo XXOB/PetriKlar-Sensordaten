@@ -6,6 +6,7 @@ on:
       - .github/workflows/publish.yml
       - build_sensor_packets.py
       - temperature_plausibility.py
+      - tools/publish_latest_syvel.py
       - collection_control.py
       - country_pipeline.py
       # New river importers/geometry can ship a verified snapshot before the
@@ -78,6 +79,11 @@ jobs:
           cat > _site/index.html <<'EOF'
           <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PetriKlar Sensordaten</title><body><h1>PetriKlar Sensordaten</h1><p>Öffentliche, automatisiert konsolidierte Messdaten.</p><ul><li><a href="wasserwerte.json">Aktuelle Wasserwerte</a></li><li><a href="wassertemperatur_verlauf.json">Temperaturverlauf</a></li></ul></body></html>
           EOF
+
+      - name: SYVEL-Letztwerte ohne Archiv in die Veröffentlichung aufnehmen
+        if: steps.publish_check.outputs.ready == 'true'
+        timeout-minutes: 2
+        run: python tools/publish_latest_syvel.py --site _site
 
       - name: GitHub Pages konfigurieren
         if: steps.publish_check.outputs.ready == 'true'
