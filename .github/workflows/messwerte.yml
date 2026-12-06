@@ -79,6 +79,11 @@ jobs:
       - name: Tatsaechlichen Abrufbeginn dokumentieren
         run: python collection_control.py start
 
+      - name: Öffentliche SYVEL-Messwerte stündlich erfassen
+        timeout-minutes: 3
+        continue-on-error: true
+        run: python tools/publish_latest_syvel.py --collect
+
       # Bewusst getrennt: die drei schnellen Laender brauchen keinen Browser
       # und sollen nicht an einer fehlgeschlagenen Chromium-Installation
       # scheitern.
@@ -125,6 +130,7 @@ jobs:
 
       - name: Laender zwischenspeichern
         run: |
+          [ ! -f assets/data/syvel-hourly.json ] || git add assets/data/syvel-hourly.json
           for land in AT CH NL; do
             [ ! -d "countries/$land/current" ] || git add "countries/$land/current"
           done
@@ -276,7 +282,7 @@ jobs:
                       pegel-tageswerte.json temperatur_zusatz.json gkd_coords.json nlwkn_coords.json \
                       undine_coords.json berlin_coords.json assets/data/lfu-brandenburg-current.json assets/data/extra-sensors.json \
                       assets/data/river-sensor-additions.json assets/data/uk-river-sensors.json \
-                      assets/data/uk-river-temperatures.json tools/discovery-network-snapshot.json \
+                      assets/data/uk-river-temperatures.json assets/data/syvel-hourly.json tools/discovery-network-snapshot.json \
                       tools/discovery-pegel-snapshot.json; do
             [ ! -f "$file" ] || git add "$file"
           done
