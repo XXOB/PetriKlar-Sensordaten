@@ -5,6 +5,7 @@ body. A mapped river is only a rendering concern, not a station filter.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from time import sleep
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -16,6 +17,22 @@ import re
 
 IMGW = 'https://danepubliczne.imgw.pl/api/data/hydro'
 IMGW_TERMS = 'https://danepubliczne.imgw.pl/regulations'
+SPW = 'https://hydrometrie.wallonie.be/services/KiWIS/KiWIS'
+SPW_TERMS = 'https://hydrometrie.wallonie.be/mentions-legales.html'
+REUSE_BASIS = 'https://eur-lex.europa.eu/eli/reg_impl/2023/138/oj'
+# This is PetriKlar's documented statutory reuse basis, not a claim that the
+# operators have granted a bespoke permission or labelled the feed CC-BY.
+REUSE_LABEL = 'EU 2023/138, Anhang 2 – gesetzliche Weiterverwendung'
+SPW_FIELDS = 'station_id,station_no,station_name,station_latitude,station_longitude,river_name,custom_attributes'
+SPW_ATTRIBUTES = 'STA_PUBINT,TYPE_STATION,PAYS,GAUGE_DATUM,station_gauge_datum_unit,station_gauge_datum_postfix'
+SPW_SERIES_FIELDS = 'station_no,station_id,ts_id,ts_name,ts_unitsymbol,parametertype_name'
+SPW_CHANNELS = {
+    '05-Hauteur.Complet': ('Pegelstand', 'm', 0),
+    '05-Hauteur absolue.Complet': ('Pegelstand', 'm', 1),
+    '05-Debit.Complet': ('Durchfluss', 'm³/s', 0),
+    '05-Debit ultrason.Complet': ('Durchfluss', 'm³/s', 1),
+    '05-Temperature.Complet': ('Wassertemperatur', '°C', 0),
+}
 CH_LIVE = 'https://api.existenz.ch/apiv1/hydro/latest'
 CH_META = 'https://api.existenz.ch/apiv1/hydro/locations'
 CH_LICENCE = 'https://www.bafu.admin.ch/de/aktuelle-hydrologische-daten-beziehen'
@@ -173,7 +190,7 @@ def england(stations,latest,now):
 
 
 def poland(payload,now):
-    """Audited parser, not enabled for public redistribution without clearance."""
+    """Public IMGW observations; preserve UTC clocks and native gauge centimetres."""
     credit='Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.'
     stations=[]
     for s in payload:
@@ -183,9 +200,104 @@ def poland(payload,now):
                   for key,date,label,unit in [('stan_wody','stan_wody_data_pomiaru',LEVEL,'cm'),
                   ('przeplyw','przeplyw_data',FLOW,'m³/s'),('temperatura_wody','temperatura_wody_data_pomiaru',TEMP,'°C')]]
         water={'Odra':'Oder','Wisła':'Weichsel','Warta':'Warta'}.get(s['rzeka'],s['rzeka'])
-        v=row('pl-imgw-'+sid,s.get('stacja') or sid,water,s.get('lat'),s.get('lon'),'PL','imgw-pib',IMGW,credit,'IMGW-PIB Nutzungsbedingungen',IMGW_TERMS,measures,source_station=sid)
+        v=row('pl-imgw-'+sid,s.get('stacja') or sid,water,s.get('lat'),s.get('lon'),'PL','imgw-pib',
+              IMGW+'/id/'+sid,credit,REUSE_LABEL,REUSE_BASIS,measures,source_station=sid,
+              provider_terms_url=IMGW_TERMS,reuse_basis='EU-2023-138-annex-2-environment',
+              source_timezone='UTC',source_waterbody=s['rzeka'],river_assignment='agency-catalogue',
+              water_body_type='lake' if s['rzeka'].startswith('Jez.') else 'lagoon' if s['rzeka'].startswith('Zalew') else 'river')
         if v:stations.append(v)
     return stations
+
+
+
+def spw_url(request,**parameters):
+    return SPW+'?'+urlencode(dict(service='kisters',type='queryServices',datasource=0,
+                                  format='json',request=request,**parameters))
+
+
+def tabular(payload):
+    """KiWIS may return rows with a separate header or JSON object records."""
+    if not isinstance(payload,list):raise ValueError('Invalid KiWIS table')
+    if not payload:return []
+    if isinstance(payload[0],dict):return payload
+    if not isinstance(payload[0],list) or not all(isinstance(k,str) for k in payload[0]):
+        raise ValueError('Invalid KiWIS columns')
+    return [dict(zip(payload[0],values)) for values in payload[1:] if isinstance(values,list)]
+
+
+def public_spw_stations(metadata):
+    return {str(s['station_no']):s for s in tabular(metadata) if s.get('station_no')
+            and s.get('TYPE_STATION') in ('Limnimètre','Debitmètre')
+            and str(s.get('STA_PUBINT') or '').strip().casefold() not in ('no','false','non','0')}
+
+
+def wallonia(metadata,latest,now):
+    sites=public_spw_stations(metadata)
+    picks={}
+    for m in latest:
+        sid=str(m.get('station_no') or '')
+        s=sites.get(sid); channel=SPW_CHANNELS.get(m.get('ts_name'))
+        if not s or not channel:continue
+        label,unit,priority=channel
+        if str(m.get('ts_unitsymbol') or '')!=unit:continue
+        # The response's offset is authoritative. When absent, KiWIS metadata
+        # specifies fixed UTC+01:00 throughout the year, not Europe/Brussels DST.
+        value=item(label,unit,m.get('ts_value'),m.get('timestamp'),now,timezone(timedelta(hours=1)))
+        if not value:continue
+        if m['ts_name']=='05-Hauteur absolue.Complet':value['unit']='m DNG'
+        value.update(source_series=str(m['ts_id']),aggregation='instantaneous',
+                     source_url=spw_url('getTimeseriesValueLayer',ts_id=m['ts_id'],metadata='true'))
+        code=m.get('quality_code',m.get('ts_qualitycode'))
+        if code is not None:value['source_quality_code']=code
+        pool=picks.setdefault(sid,{})
+        old=pool.get(label)
+        # Native level vs absolute elevation and discharge vs ultrasound are
+        # distinct series: never merge two instruments into the same archive.
+        if old is None or priority<old[0] or priority==old[0] and value['time']>old[1]['time']:
+            pool[label]=(priority,value,m)
+    out=[]
+    for sid,channels in picks.items():
+        s=sites[sid]
+        water=s.get('river_name') or ''
+        # Official names can qualify upper/lower reaches; do not attach a
+        # tributary to the nearest mapped main stream.
+        river=water
+        if re.fullmatch(r'(?:Haute |Basse )?Meuse(?: moyenne)?(?: \(.*\))?',water):river='Maas'
+        elif water=='Escaut':river='Schelde'
+        elif re.fullmatch(r'(?:Haute |Moyenne |Basse )?Semois',water):river='Semois'
+        elif re.fullmatch(r'Ourthe (?:inférieure|moyenne|supérieure)',water):river='Ourthe'
+        elif re.fullmatch(r'(?:Haute |Basse )Sambre',water):river='Sambre'
+        level=channels.get(LEVEL)
+        metadata_extra={}
+        if level:
+            metadata_extra['level_series_id']=level[1]['source_series']
+            if level[0]==1:metadata_extra.update(level_datum='DNG',level_reference='absolute')
+            else:metadata_extra['level_reference']='local_gauge'
+        country='FR' if s.get('PAYS')=='France' else 'BE'
+        v=row('be-spw-'+sid+('-dng' if level and level[0]==1 else ''),s['station_name'],river,s.get('station_latitude'),s.get('station_longitude'),
+              country,'spw-wallonie','https://hydrometrie.wallonie.be/home/observations/hauteur.html?station='+sid,
+              'Sources des données : Service public de Wallonie (SPW) · hydrometrie.wallonie.be',
+              REUSE_LABEL,REUSE_BASIS,[i for _,i,_ in channels.values()],source_station=sid,
+              provider_terms_url=SPW_TERMS,reuse_basis='EU-2023-138-annex-2-environment',
+              source_waterbody=water,river_assignment='agency-catalogue',source_timezone='UTC+01:00 (fixed)',
+              water_body_type='lake' if sid in ('5997','640601','656601','7836','9216') else 'river',**metadata_extra)
+        if v:out.append(v)
+    return out
+
+
+def collect_wallonia(now):
+    metadata=fetch(spw_url('getStationList',returnfields=SPW_FIELDS,ca_sta_returnfields=SPW_ATTRIBUTES))
+    public=public_spw_stations(metadata)
+    series=tabular(fetch(spw_url('getTimeseriesList',ts_name='05-*.Complet',returnfields=SPW_SERIES_FIELDS)))
+    selected=[s for s in series if str(s.get('station_no')) in public and s.get('ts_name') in SPW_CHANNELS]
+    latest=[]
+    for start in range(0,len(selected),80):
+        batch=selected[start:start+80]
+        try:
+            latest+=fetch(spw_url('getTimeseriesValueLayer',ts_id=','.join(str(s['ts_id']) for s in batch),metadata='true'))
+        except Exception as error:print(f'::warning::SPW batch {start//80}: {str(error)[:120]}')
+        sleep(.35)  # Bounded batches, no request per gauge and no parallel SPW crawl.
+    return wallonia(metadata,latest,now)
 
 
 def merge(current,old,now):
@@ -194,6 +306,13 @@ def merge(current,old,now):
     for raw in [*old,*current]:
         old=result.get(raw['id'],{})
         if old and (old.get('measure_id')!=raw.get('measure_id') or old.get('code_systeme_alti_serie')!=raw.get('code_systeme_alti_serie')):old={}
+        series={i['label']:i.get('source_series') for i in raw.get('items',[]) if i.get('source_series')}
+        if old and series:
+            old=dict(old)
+            old_items={i['label']:i for i in old.get('items',[])}
+            changed={label for label,sid in series.items() if old_items.get(label,{}).get('source_series') not in (None,sid)}
+            old['history']={label:points for label,points in old.get('history',{}).items() if label not in changed}
+            old['items']=[i for i in old.get('items',[]) if i['label'] not in changed]
         merged={**old,**raw}; picks={}; history={}
         for s in (old,raw):
             for i in s.get('items',[]):
@@ -218,7 +337,9 @@ def collect(now):
     tasks={'FR':lambda: france(fetch(HUB_H),optional(HUB_SITES),now),
            'CH':lambda: swiss(fetch(CH_LIVE),fetch(CH_META),now),
            'IT':lambda: bolzano(fetch(BOLZANO),now),
-           'GB':lambda: england(fetch(EA_STATIONS),fetch(EA_LATEST),now)}
+           'GB':lambda: england(fetch(EA_STATIONS),fetch(EA_LATEST),now),
+           'PL':lambda: poland(fetch(IMGW),now),
+           'BE':lambda: collect_wallonia(now)}
     out=[]
     with ThreadPoolExecutor(max_workers=4) as worker:
         for k,fut in [(key,worker.submit(task)) for key,task in tasks.items()]:

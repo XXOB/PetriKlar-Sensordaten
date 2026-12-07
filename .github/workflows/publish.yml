@@ -6,6 +6,7 @@ on:
       - .github/workflows/publish.yml
       - build_sensor_packets.py
       - open_water_networks.py
+      - assets/data/open-water-reuse.json
       - assets/data/open-water-stations-current.json
       - temperature_plausibility.py
       - tools/publish_latest_syvel.py
@@ -75,7 +76,7 @@ jobs:
           cp europe-temperature.json europe-level.json europe-directory.json _site/
           cp -r packets _site/
           mkdir -p _site/assets/data
-          for file in lfu-brandenburg-current.json extra-sensors.json river-sensor-additions.json uk-river-sensors.json uk-river-temperatures.json spanish-river-stations.json expanded-marine-current.json; do
+          for file in lfu-brandenburg-current.json extra-sensors.json river-sensor-additions.json uk-river-sensors.json uk-river-temperatures.json spanish-river-stations.json expanded-marine-current.json open-water-stations-current.json open-water-reuse.json; do
             [ ! -f "assets/data/$file" ] || cp "assets/data/$file" _site/assets/data/
           done
           cp wassertemperatur_verlauf.json _site/

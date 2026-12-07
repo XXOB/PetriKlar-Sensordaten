@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime, timezone
 from build_sensor_packets import app_packet
-from open_water_networks import bolzano, england, france, item, merge, TEMP, LEVEL
+from open_water_networks import bolzano, england, france, item, merge, wallonia, poland, tabular, TEMP, LEVEL
 
 NOW=datetime(2026,12,7,14,tzinfo=timezone.utc)
 
@@ -50,3 +50,60 @@ class OpenWaterTests(unittest.TestCase):
         self.assertEqual([i['label'] for i in packet['stations'][0]['items']],[LEVEL])
         self.assertEqual(packet['stations'][0]['items'][0]['value'],0)
         self.assertNotIn('history',packet['stations'][0])
+
+    def test_poland_uses_utc_and_keeps_real_zero_without_old_temperatures(self):
+        raw={'id_stacji':'123','stacja':'Test','rzeka':'Odra','lat':'52.2','lon':'14.6',
+             'stan_wody':'0','stan_wody_data_pomiaru':'2026-12-07 12:00:00',
+             'temperatura_wody':'9','temperatura_wody_data_pomiaru':'2014-10-18 06:00:00',
+             'przeplyw':'0.2','przeplyw_data':'2026-12-07 12:10:00'}
+        station=poland([raw],NOW)[0]
+        self.assertEqual(station['river'],'Oder')
+        self.assertEqual(station['items'][0]['value'],0)
+        self.assertEqual(station['items'][0]['unit'],'cm')
+        self.assertEqual(station['items'][0]['time'],'2026-12-07T12:00:00+00:00')
+        self.assertNotIn(TEMP,[i['label'] for i in station['items']])
+        self.assertTrue(station['provider_terms_url'])
+        self.assertNotEqual(station['license'],'CC-BY-4.0','do not invent an operator-granted licence')
+
+    def test_wallonia_filters_private_and_air_series_and_retains_native_units(self):
+        site={'station_no':'L1','station_name':'Test','station_latitude':'50.4','station_longitude':'4.3',
+              'river_name':'Meuse moyenne','TYPE_STATION':'Limnimètre','STA_PUBINT':'yes'}
+        meta=[site,{**site,'station_no':'secret','STA_PUBINT':'no'},
+              {**site,'station_no':'air','TYPE_STATION':'Station météorologique'}]
+        base={'station_no':'L1','ts_id':'10','ts_name':'05-Hauteur.Complet','ts_unitsymbol':'m',
+              'ts_value':.9,'timestamp':'2026-12-07T13:00:00+01:00'}
+        rows=[base,{**base,'ts_id':'11','ts_name':'05-Temperature.Complet','ts_unitsymbol':'°C','ts_value':0},
+              {**base,'station_no':'secret'},{**base,'station_no':'air'},
+              {**base,'ts_id':'bad','ts_name':'05-Hauteur relative.Complet','ts_value':9},
+              {**base,'ts_id':'unit','ts_unitsymbol':'mm','ts_value':9000}]
+        station=wallonia(meta,rows,NOW)[0]
+        self.assertEqual(station['river'],'Maas')
+        self.assertEqual(len(wallonia(meta,rows,NOW)),1)
+        self.assertEqual(station['items'][0]['value'],.9)
+        self.assertEqual(station['items'][0]['time'],'2026-12-07T12:00:00+00:00')
+        self.assertEqual(station['items'][1]['value'],0)
+        self.assertTrue(all(i['provisional'] for i in station['items']))
+        self.assertEqual(station['level_reference'],'local_gauge')
+
+    def test_spw_fixed_cet_is_not_brussels_summertime_and_absolute_is_separate(self):
+        summer=datetime(2026,7,10,14,tzinfo=timezone.utc)
+        meta=[{'station_no':'7102','station_name':'Test','river_name':'Meuse moyenne','TYPE_STATION':'Limnimètre',
+               'station_latitude':50.4,'station_longitude':5.2,'STA_PUBINT':''}]
+        raw={'station_no':'7102','ts_name':'05-Hauteur absolue.Complet','ts_id':12,
+             'ts_unitsymbol':'m','ts_value':52.4,'timestamp':'2026-07-10T12:00:00'}
+        station=wallonia(meta,[raw],summer)[0]
+        self.assertEqual(station['items'][0]['time'],'2026-07-10T11:00:00+00:00')
+        self.assertEqual(station['items'][0]['unit'],'m DNG')
+        self.assertEqual(station['level_datum'],'DNG')
+        self.assertTrue(station['id'].endswith('-dng'))
+
+    def test_kisters_tabular_responses_and_changed_instrument_history(self):
+        self.assertEqual(tabular([['station_no','river_name'],['L1','Semois']])[0]['river_name'],'Semois')
+        data={'id':'match','lat':50,'lon':4,'items':[{'label':TEMP,'unit':'°C','value':11,
+              'time':'2026-12-07T12:00:00+00:00','source_series':'old'}],
+              'history':{TEMP:[{'t':'2026-12-07T12:00:00+00:00','v':11}]}}
+        incoming={**data,'items':[{'label':TEMP,'unit':'°C','value':6,
+                  'time':'2026-12-07T13:00:00+00:00','source_series':'new'}],'history':{}}
+        result=merge([incoming],[data],NOW)[0]
+        self.assertEqual(len(result['history'][TEMP]),1)
+        self.assertEqual(result['history'][TEMP][0]['v'],6)

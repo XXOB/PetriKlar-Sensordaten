@@ -77,7 +77,8 @@ def app_packet(quality, temperatures, levels, generated_at, stamp_of):
     """One current-only app feed, including off-map waters. No catalogue guesses."""
     rows={}
     metadata=('id','name','river','lat','lon','country','src','source','source_url',
-              'license','license_url','attribution','source_station','measure_id','water_body_type',
+              'license','license_url','provider_terms_url','reuse_basis','attribution','source_station','measure_id','water_body_type',
+              'source_waterbody','source_timezone','level_series_id','level_reference',
               'measurement_medium','station_class','level_datum','code_systeme_alti_serie','refs',
               'statistics','references','thresholds','characteristics','history_baseline','params','sampling_height','sampling_reference')
     for group,kind in ((quality,'quality'),(temperatures,'temperature'),(levels,'level')):
@@ -91,8 +92,9 @@ def app_packet(quality, temperatures, levels, generated_at, stamp_of):
             if kind=='level' and s.get('current'):
                 items=[i for i in items if i['label']!='Pegelstand']
                 cp=s['current']
-                items.append({'label':'Pegelstand','unit':s.get('unit') or 'cm','value':cp.get('v',cp.get('value')),
-                              'time':cp.get('t'), 'provisional':s.get('src') in ('fr-hubeau-wide','bafu','it-bolzano-wide')})
+                level_item=next((i for i in s.get('items',[]) if i.get('label')=='Pegelstand'),{})
+                items.append({**level_item,'label':'Pegelstand','unit':s.get('unit') or 'cm','value':cp.get('v',cp.get('value')),
+                              'time':cp.get('t'), 'provisional':level_item.get('provisional',s.get('src') in ('fr-hubeau-wide','bafu','it-bolzano-wide'))})
             items=[i for i in items if numeric(i.get('value')) is not None and stamp_of(i.get('time'))>0
                    and not (i['label']=='Pegelstand' and numeric(i['value'])==-777)]
             if not items:continue
@@ -402,7 +404,10 @@ def build(root, output):
             write(output/route,station)
             history_path=f'archive/{kind}/{key}.json'
             previous=read(output/history_path)
-            points=list(previous.get('values',[]))
+            channel='Wassertemperatur' if kind=='temperature' else 'Pegelstand'
+            source_series=next((str(i['source_series']) for i in station.get('items',[])
+                                if i.get('label')==channel and i.get('source_series')),None)
+            points=list(previous.get('values',[])) if not source_series or previous.get('source_series')==source_series else []
             if kind=='temperature':
                 points=[p for p in points if accepted(station['id'],p)]
                 points += [p for p in archive_by_id.get(str(station['id']),[]) if accepted(station['id'],p)]
@@ -411,7 +416,7 @@ def build(root, output):
             else:
                 points+=station.get('history',[])
                 points.append(station.get('current') or {})
-            write(output/history_path,{'id':station['id'],'kind':kind,'retention_days':366,'fine_days':30,'values':retain(points,datetime.now(timezone.utc).timestamp())})
+            write(output/history_path,{'id':station['id'],'kind':kind,**({'source_series':source_series} if source_series else {}),'retention_days':366,'fine_days':30,'values':retain(points,datetime.now(timezone.utc).timestamp())})
             index.append({'id':station['id'],'kind':kind,'river':station.get('river'),'path':route,'archive':history_path})
     write(output/'index.json',{'schema':1,'stations':index})
 

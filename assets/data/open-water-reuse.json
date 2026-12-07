@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "assessed_at": "2026-12-07",
+  "scope": [
+    "Public SPW Wallonia hydrological observations",
+    "Public IMGW-PIB hydro API observations"
+  ],
+  "statutory_reuse_basis": {
+    "instrument": "Commission Implementing Regulation (EU) 2023/138",
+    "annex": "2.1 / 2.2",
+    "url": "https://eur-lex.europa.eu/eli/reg_impl/2023/138/oj",
+    "assessment_owner": "PetriKlar",
+    "individual_operator_permission_obtained": false,
+    "note": "PetriKlar stützt die Weiterverwendung öffentlich zugänglicher amtlicher Umweltmessdaten auf die gesetzliche Open-Data-Regelung. Dies ist keine Behauptung, dass die Betreiber eine individuelle Zustimmung oder eine CC-BY-Lizenz für den jeweiligen Feed erteilt haben."
+  },
+  "operator_terms": {
+    "spw-wallonie": "https://hydrometrie.wallonie.be/mentions-legales.html",
+    "imgw-pib": "https://danepubliczne.imgw.pl/docs/regulamin_udostepniania_danych.pdf"
+  },
+  "attribution": {
+    "spw-wallonie": "Sources des données : Service public de Wallonie (SPW)",
+    "imgw-pib": "Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.",
+    "imgw_transformation": "Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone."
+  },
+  "collection": {
+    "access": "Anonymous public HTTPS endpoints only",
+    "spw_private_stations": "STA_PUBINT=no excluded",
+    "refresh": "Shared hourly Messwerte workflow; actual source measurement frequency may differ",
+    "timestamps": "Original observation times converted to explicit UTC offsets, never replaced with collection time",
+    "units": "Native cm/m levels retained; absolute elevation is explicitly labelled m DNG",
+    "max_import_age_days": 8,
+    "unverified_values": "Provisional, not claimed as operator-validated",
+    "unsupported_channels": "Air temperature, relative stage and unsupported units excluded"
+  },
+  "public_routes": [
+    "packets/app-water-current.json",
+    "packets/temperature-map-current.json",
+    "packets/level-map-current.json"
+  ]
+}
