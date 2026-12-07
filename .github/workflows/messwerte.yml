@@ -149,6 +149,16 @@ jobs:
           done
           bash commit_sensor_data.sh
 
+      - name: Spanische Messnetze mit allen Wasserparametern
+        timeout-minutes: 6
+        continue-on-error: true
+        run: |
+          python -m unittest discover -s tests -p 'test_spanish_water_networks.py' -v
+          python spanish_water_networks.py
+          git add assets/data/spanish-water-current.json
+          [ ! -f assets/data/spanish-stations-inventory.json ] || git add assets/data/spanish-stations-inventory.json
+          bash commit_sensor_data.sh
+
       - name: Playwright und Chromium installieren
         timeout-minutes: 10
         run: |

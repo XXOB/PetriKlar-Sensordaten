@@ -42,6 +42,7 @@ HUB_H = HUB+'observations_tr?grandeur_hydro=H&size=5000&sort=desc'
 HUB_SITES = HUB+'referentiel/sites?size=5000'
 EA_STATIONS = 'https://environment.data.gov.uk/hydrology/id/stations.json?observedProperty=temperature&status.label=Active&_limit=10000'
 EA_LATEST = 'https://environment.data.gov.uk/hydrology/data/readings.json?observedProperty=temperature&latest=&_limit=10000'
+EA_QUALITY = 'https://environment.data.gov.uk/hydrology/data/readings.json?observedProperty={parameter}&latest=&_limit=10000'
 OGL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
 TEMP, LEVEL, FLOW = 'Wassertemperatur', 'Pegelstand', 'Durchfluss'
 
@@ -97,11 +98,19 @@ def bolzano(payload,now):
         if water in ('Drava','Drau'):water='Drau'
         if water=='Adige':continue  # already maintained, including its own histories
         codes={x.get('code') for x in s.get('measurements',[])}
-        measures=[item(label,unit,s.get(field),s.get('lastUpdated'),now,ZoneInfo('Europe/Rome'))
-                  for code,label,unit,field in [('W',LEVEL,'cm','w'),('WT',TEMP,'°C','wt'),('Q',FLOW,'m³/s','q')] if code in codes]
-        v=row('it-bolzano-wide-'+sid,s['name'].title(),water,s.get('latitude'),s.get('longitude'),'IT','it-bolzano-wide',BOLZANO,
+        charts={m.get('code'):m.get('imageUrl') for m in s.get('measurements',[])}
+        measures=[]
+        for code,label,unit,field in [('W',LEVEL,'cm','w'),('WT',TEMP,'°C','wt'),('Q',FLOW,'m³/s','q')]:
+            if code not in codes:continue
+            measured=item(label,unit,s.get(field),s.get('lastUpdated'),now,ZoneInfo('Europe/Rome'))
+            if measured:
+                measured['chart_url']=charts.get(code)
+                measures.append(measured)
+        chart=charts.get('WT') or charts.get('W') or charts.get('Q') or BOLZANO
+        v=row('it-bolzano-wide-'+sid,s['name'].title(),water,s.get('latitude'),s.get('longitude'),'IT','it-bolzano-wide',chart,
               'Provincia autonoma di Bolzano – Agenzia per la protezione civile','CC0-1.0',
-              'https://creativecommons.org/publicdomain/zero/1.0/',measures,source_station=sid)
+              'https://creativecommons.org/publicdomain/zero/1.0/',measures,source_station=sid,source_api_url=BOLZANO,
+              source_link_kind='chart',external_measurements=[{'label':'Schwebstoff','chart_url':charts['SSTF']}] if charts.get('SSTF') else [])
         if v:stations.append(v)
     return stations
 
@@ -170,22 +179,38 @@ def england(stations,latest,now):
     from fetch_uk_river_temperatures import station_code_from_measure
     meta={str(s.get('notation') or s.get('stationGuid')):s for s in stations.get('items',[])}
     picks={}
+    measures={m.get('@id'):sid for sid,s in meta.items() for m in s.get('measures',[])}
     for m in latest.get('items',[]):
         measure=m.get('measure'); mid=measure.get('@id') if isinstance(measure,dict) else measure
-        sid=station_code_from_measure(mid)
+        sid=measures.get(mid) or station_code_from_measure(mid)
         s=meta.get(sid)
         if not s:continue
         # Hydrology temperature series (not the flood API air-temperature series).
         label=str(s.get('label') or '')
         if not label or re.search(r'outfall|wastewater|effluent|sewage|borehole|groundwater|rain',label,re.I):continue
-        v=item(TEMP,'°C',m.get('value'),m.get('dateTime'),now,timezone.utc)
+        if any(str(x.get('label','')).lower()=='closed' for x in s.get('status',[]) if isinstance(x,dict)):continue
+        tail=str(mid).rsplit('/',1)[-1]
+        channel=next(((label,unit) for suffix,label,unit in [
+            ('-do-i-subdaily-mgL','Sauerstoff','mg/l'),('-do-i-subdaily-pct','O₂-Sättigung','%'),
+            ('-turb-i-subdaily-ntu','Trübung','NTU'),('-ph-i-subdaily-pH','pH-Wert',''),
+            ('-cond-i-subdaily-uS','Leitfähigkeit','µS/cm')] if tail.endswith(suffix)),None)
+        if channel is None:
+            if not station_code_from_measure(mid):continue
+            channel=(TEMP,'°C')
+        v=item(*channel,m.get('value'),m.get('dateTime'),now,timezone.utc)
         if not v or str(m.get('quality') or '').lower() in ('suspect','rejected','invalid'):continue
+        if channel[0] in ('Sauerstoff','O₂-Sättigung','Trübung') and v['value']<0:continue
+        v['source_series']=mid
         old=picks.get(sid)
-        if old is not None and old['items'][0]['time']>=v['time']:continue
+        if old is not None:
+            previous=next((x for x in old['items'] if x['label']==v['label']),None)
+            if previous and previous['time']>=v['time']:continue
         z=row('ea-water-temp-'+sid,label,s.get('riverName') or '',s.get('lat'),s.get('long'),'GB','environment-agency',
               'https://environment.data.gov.uk/hydrology/id/stations/'+sid,'Environment Agency Hydrology Data API','OGL-3.0',OGL,[v],
-              source_station=sid,measure_id=mid,river_assignment='agency-catalogue')
-        if z:picks[sid]=z
+              source_station=sid,measure_id=mid if channel[0]==TEMP else (old or {}).get('measure_id'),river_assignment='agency-catalogue')
+        if z:
+            if old:z['items']=[x for x in old['items'] if x['label']!=v['label']]+[v]
+            picks[sid]=z
     return list(picks.values())
 
 
@@ -337,7 +362,8 @@ def collect(now):
     tasks={'FR':lambda: france(fetch(HUB_H),optional(HUB_SITES),now),
            'CH':lambda: swiss(fetch(CH_LIVE),fetch(CH_META),now),
            'IT':lambda: bolzano(fetch(BOLZANO),now),
-           'GB':lambda: england(fetch(EA_STATIONS),fetch(EA_LATEST),now),
+           'GB':lambda: england(fetch(EA_STATIONS),{'items':fetch(EA_LATEST)['items']+
+               sum([fetch(EA_QUALITY.format(parameter=p))['items'] for p in ('dissolved-oxygen','turbidity')],[])},now),
            'PL':lambda: poland(fetch(IMGW),now),
            'BE':lambda: collect_wallonia(now)}
     out=[]

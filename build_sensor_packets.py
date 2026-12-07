@@ -8,6 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from temperature_plausibility import screen as screen_temperatures, timestamp as temperature_timestamp
 from collection_control import measurement_health
+from station_presentation import present
 
 
 def read(path):
@@ -76,13 +77,19 @@ def retain(points, now):
 def app_packet(quality, temperatures, levels, generated_at, stamp_of):
     """One current-only app feed, including off-map waters. No catalogue guesses."""
     rows={}
+    try:asof=datetime.fromisoformat(str(generated_at).replace('Z','+00:00')).timestamp()
+    except (ValueError,TypeError):asof=None
+    cutoff=asof-8*86400 if asof else 0
+    until=asof+900 if asof else float('inf')
     metadata=('id','name','river','lat','lon','country','src','source','source_url',
               'license','license_url','provider_terms_url','reuse_basis','attribution','source_station','measure_id','water_body_type',
               'source_waterbody','source_timezone','level_series_id','level_reference',
               'measurement_medium','station_class','level_datum','code_systeme_alti_serie','refs',
-              'statistics','references','thresholds','characteristics','history_baseline','params','sampling_height','sampling_reference')
+              'statistics','references','thresholds','characteristics','history_baseline','params','sampling_height','sampling_reference',
+              'source_api_url','source_link_kind','external_measurements','marine_temperature_depth_m','marine_temperature_depth_class')
     for group,kind in ((quality,'quality'),(temperatures,'temperature'),(levels,'level')):
         for s in group:
+            s=present(s)
             key=str(s.get('id') or '')
             lat,lon=numeric(s.get('lat')),numeric(s.get('lon'))
             if not key or s.get('periodic') or s.get('catalogue_only') or lat is None or lon is None:continue
@@ -95,7 +102,7 @@ def app_packet(quality, temperatures, levels, generated_at, stamp_of):
                 level_item=next((i for i in s.get('items',[]) if i.get('label')=='Pegelstand'),{})
                 items.append({**level_item,'label':'Pegelstand','unit':s.get('unit') or 'cm','value':cp.get('v',cp.get('value')),
                               'time':cp.get('t'), 'provisional':level_item.get('provisional',s.get('src') in ('fr-hubeau-wide','bafu','it-bolzano-wide'))})
-            items=[i for i in items if numeric(i.get('value')) is not None and stamp_of(i.get('time'))>0
+            items=[i for i in items if numeric(i.get('value')) is not None and cutoff<stamp_of(i.get('time'))<=until
                    and not (i['label']=='Pegelstand' and numeric(i['value'])==-777)]
             if not items:continue
             result=rows.setdefault(key,{'items':{}})
@@ -123,7 +130,8 @@ def build(root, output):
     uk_levels=read(root/'assets/data/uk-river-sensors.json')
     marine_extra=read(root/'assets/data/expanded-marine-current.json')
     open_water=read(root/'assets/data/open-water-stations-current.json')
-    open_rows=open_water.get('stations',[])
+    spanish_water=read(root/'assets/data/spanish-water-current.json')
+    open_rows=open_water.get('stations',[])+spanish_water.get('stations',[])
     gb_curated={s.get('id') for s in uk_temperature.get('stations',[])}
     # Die Nachbarnetze holen eigene Laeufe (Messwerte AT/CH/NL). Ohne sie
     # fehlen dem Paket die Stationen von Land Tirol, Vorarlberg, BAFU und
@@ -290,9 +298,9 @@ def build(root, output):
                 'attribution': spanish_catalogue.get('attribution'),
                 'license': spanish_catalogue.get('license'),
             })
-    level_updates=[value for value in (levels.get('fetched_at'),europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated'),uk_levels.get('updated'),open_water.get('updated')) if value]
+    level_updates=[value for value in (levels.get('fetched_at'),europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated'),uk_levels.get('updated'),open_water.get('updated'),spanish_water.get('updated')) if value]
     newest_level_update=max(level_updates,key=stamp_of) if level_updates else levels.get('fetched_at')
-    levels={**levels,'fetched_at':newest_level_update,'stations':list(level_rows.values())}
+    levels={**levels,'fetched_at':newest_level_update,'stations':[present(s) for s in level_rows.values()]}
 
     # Dieselbe RWS-Messreihe kann in Live- und Auslandssnapshot unter leicht
     # verschiedenen IDs stehen. Ueber Stationscode und Messhorizont zusammen-
@@ -338,6 +346,14 @@ def build(root, output):
             if old and old.get('measure_id')==station.get('measure_id'):
                 rows[key]=merge_temperature_rows(old,{**station,'river':old.get('river'),
                     'river_assignment':old.get('river_assignment')})
+            elif old:
+                # Oxygen/turbidity are separate instruments, not competing
+                # temperature series. Keep the curated thermometer but add
+                # those exact ancillary channels from its agency station.
+                addition={**station,'river':old.get('river'),'measure_id':old.get('measure_id'),
+                    'items':[i for i in station.get('items',[]) if i.get('label')!='Wassertemperatur'],
+                    'history':{k:v for k,v in station.get('history',{}).items() if k!='Wassertemperatur'}}
+                rows[key]=merge_temperature_rows(old,addition)
             continue
         if key in rows:
             rows[key]=merge_temperature_rows(rows[key],station)
@@ -345,6 +361,7 @@ def build(root, output):
             rows[key]=station
     temperatures=[]
     for row in rows.values():
+        row=present(row)
         items=[i for i in row.get('items',[]) if 'wassertemperatur' in i.get('label','').lower()]
         history={k:recent(v) for k,v in row.get('history',{}).items() if 'wassertemperatur' in k.lower()}
         if not items and (row.get('params') or {}).get('wt'):
@@ -418,6 +435,26 @@ def build(root, output):
                 points.append(station.get('current') or {})
             write(output/history_path,{'id':station['id'],'kind':kind,**({'source_series':source_series} if source_series else {}),'retention_days':366,'fine_days':30,'values':retain(points,datetime.now(timezone.utc).timestamp())})
             index.append({'id':station['id'],'kind':kind,'river':station.get('river'),'path':route,'archive':history_path})
+    # Ancillary channels use the same station-specific, lazy archive contract.
+    # Do not silently drop oxygen/turbidity histories from international sites.
+    for station in rows.values():
+        if station.get('periodic') or station.get('catalogue_only') or station.get('latest_only'):continue
+        channels={}
+        key=hashlib.sha256(str(station['id']).encode()).hexdigest()[:24]
+        history_path=f'archive/quality/{key}.json'
+        previous=read(output/history_path).get('parameters',{})
+        for item in station.get('items',[]):
+            label=item.get('label')
+            if not label or label in ('Wassertemperatur','Pegelstand') or item.get('latest_only') or item.get('periodic'):continue
+            old=previous.get(label,{})
+            same=old.get('unit')==item.get('unit') and old.get('source_series')==item.get('source_series')
+            points=list(old.get('values',[])) if same else []
+            hist=station.get('history') or {}
+            if isinstance(hist,dict):points+=hist.get(label,[])
+            points.append({'t':item.get('time'),'v':item.get('value')})
+            retained=retain(points,datetime.now(timezone.utc).timestamp())
+            if retained:channels[label]={'unit':item.get('unit'),'source_series':item.get('source_series'),'values':retained}
+        if channels:write(output/history_path,{'id':station['id'],'kind':'quality','retention_days':366,'fine_days':30,'parameters':channels})
     write(output/'index.json',{'schema':1,'stations':index})
 
 

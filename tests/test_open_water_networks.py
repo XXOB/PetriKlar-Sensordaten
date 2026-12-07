@@ -45,7 +45,7 @@ class OpenWaterTests(unittest.TestCase):
         self.assertEqual(len(normalized[0]['history'][TEMP]),1)
         guide={**data,'id':'no-measurement','catalogue_only':True}
         gauge={**data,'unit':'cm','current':{'v':0,'t':'2026-12-07T13:00:00Z'},'items':[]}
-        packet=app_packet([data,guide],[],[gauge],NOW.isoformat(),lambda s: bool(s))
+        packet=app_packet([data,guide],[],[gauge],NOW.isoformat(),lambda s: datetime.fromisoformat(s.replace('Z','+00:00')).timestamp())
         self.assertEqual(len(packet['stations']),1)
         self.assertEqual([i['label'] for i in packet['stations'][0]['items']],[LEVEL])
         self.assertEqual(packet['stations'][0]['items'][0]['value'],0)
