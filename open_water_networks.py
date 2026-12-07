@@ -327,6 +327,8 @@ def collect_wallonia(now):
 
 def merge(current,old,now):
     horizon=(now-timedelta(days=8)).isoformat()
+    quality_horizon=(now-timedelta(days=31)).isoformat()
+    history_cutoff=lambda label: horizon if label in (TEMP,LEVEL) else quality_horizon
     result={}
     for raw in [*old,*current]:
         old=result.get(raw['id'],{})
@@ -343,9 +345,9 @@ def merge(current,old,now):
             for i in s.get('items',[]):
                 k=i['label']; t=i['time']
                 if t>=horizon and (k not in picks or t>=picks[k]['time']):picks[k]=i
-                if t>=horizon:history.setdefault(k,{})[t]=i['value']
+                if t>=history_cutoff(k):history.setdefault(k,{})[t]=i['value']
             for kind,points in s.get('history',{}).items():
-                history.setdefault(kind,{}).update({p['t']:p['v'] for p in points if p['t']>=horizon})
+                history.setdefault(kind,{}).update({p['t']:p['v'] for p in points if p['t']>=history_cutoff(kind)})
         merged['items']=list(picks.values())
         if not picks:
             result.pop(raw['id'],None);continue

@@ -7,6 +7,16 @@ from open_water_networks import bolzano, england, france, item, merge, wallonia,
 NOW=datetime(2026,12,7,14,tzinfo=timezone.utc)
 
 class OpenWaterTests(unittest.TestCase):
+    def test_quality_history_survives_for_thirty_days_without_making_old_values_current(self):
+        s={'id':'quality','items':[{'label':'Sauerstoff','unit':'mg/l','value':10,'time':NOW.isoformat()}],
+           'history':{'Sauerstoff':[{'t':'2026-11-17T14:00:00+00:00','v':9},
+                                  {'t':'2026-10-17T14:00:00+00:00','v':8}],
+                      TEMP:[{'t':'2026-11-17T14:00:00+00:00','v':7}]}}
+        result=merge([s],[],NOW)[0]
+        self.assertEqual(len(result['history']['Sauerstoff']),2)
+        self.assertNotIn(TEMP,result['history'])
+        self.assertEqual(result['items'][0]['time'],NOW.isoformat())
+
     def test_france_keeps_measured_h_and_does_not_mix_datums(self):
         base=dict(code_site='A0',code_station='A0001',grandeur_hydro='H',
                   code_methode_obs=0,latitude=48.,longitude=4.,libelle_qualification_obs='Bonne')
