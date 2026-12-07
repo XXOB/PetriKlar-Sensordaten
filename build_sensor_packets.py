@@ -73,6 +73,40 @@ def retain(points, now):
     return [p for _,p in sorted(buckets.values(),key=lambda pair:pair[0])]
 
 
+def app_packet(quality, temperatures, levels, generated_at, stamp_of):
+    """One current-only app feed, including off-map waters. No catalogue guesses."""
+    rows={}
+    metadata=('id','name','river','lat','lon','country','src','source','source_url',
+              'license','license_url','attribution','source_station','measure_id','water_body_type',
+              'measurement_medium','station_class','level_datum','code_systeme_alti_serie','refs',
+              'statistics','references','thresholds','characteristics','history_baseline','params','sampling_height','sampling_reference')
+    for group,kind in ((quality,'quality'),(temperatures,'temperature'),(levels,'level')):
+        for s in group:
+            key=str(s.get('id') or '')
+            lat,lon=numeric(s.get('lat')),numeric(s.get('lon'))
+            if not key or s.get('periodic') or s.get('catalogue_only') or lat is None or lon is None:continue
+            items=[dict(i) for i in s.get('items',[]) if not i.get('periodic') and i.get('label')
+                   and (kind!='quality' or ('wassertemperatur' not in i['label'].lower()
+                       and not (i['label']=='Pegelstand' and s.get('src')=='fr-hubeau-wide')))]
+            if kind=='level' and s.get('current'):
+                items=[i for i in items if i['label']!='Pegelstand']
+                cp=s['current']
+                items.append({'label':'Pegelstand','unit':s.get('unit') or 'cm','value':cp.get('v',cp.get('value')),
+                              'time':cp.get('t'), 'provisional':s.get('src') in ('fr-hubeau-wide','bafu','it-bolzano-wide')})
+            items=[i for i in items if numeric(i.get('value')) is not None and stamp_of(i.get('time'))>0
+                   and not (i['label']=='Pegelstand' and numeric(i['value'])==-777)]
+            if not items:continue
+            result=rows.setdefault(key,{'items':{}})
+            result.update({k:s[k] for k in metadata if s.get(k) is not None and s[k]!=''})
+            result.update(lat=lat,lon=lon)
+            for i in items:
+                old=result['items'].get(i['label'])
+                if not old or stamp_of(i['time'])>=stamp_of(old['time']):
+                    result['items'][i['label']]={**i,'value':numeric(i['value'])}
+    return {'schema':1,'generated_at':generated_at,
+            'stations':[{**s,'items':list(s['items'].values())} for s in rows.values()]}
+
+
 def build(root, output):
     water=read(root/'wasserwerte.json')
     extra=read(root/'temperatur_zusatz.json')
@@ -86,6 +120,9 @@ def build(root, output):
     uk_temperature=read(root/'assets/data/uk-river-temperatures.json')
     uk_levels=read(root/'assets/data/uk-river-sensors.json')
     marine_extra=read(root/'assets/data/expanded-marine-current.json')
+    open_water=read(root/'assets/data/open-water-stations-current.json')
+    open_rows=open_water.get('stations',[])
+    gb_curated={s.get('id') for s in uk_temperature.get('stations',[])}
     # Die Nachbarnetze holen eigene Laeufe (Messwerte AT/CH/NL). Ohne sie
     # fehlen dem Paket die Stationen von Land Tirol, Vorarlberg, BAFU und
     # Rijkswaterstaat, und jede Karte muesste sie im Browser nachladen.
@@ -203,7 +240,19 @@ def build(root, output):
     # from the static packet.
     level_rows={str(s.get('id')):s for s in levels.get('stations',[])
                 if s.get('id') and numeric((s.get('current') or {}).get('v',(s.get('current') or {}).get('value')))!=-777}
-    for source in (europe_levels.get('stations',[]),river_additions.get('level_stations',[]),extra_sensors.get('level_stations',[]),uk_levels.get('stations',[])):
+    curated_fr={(s.get('code_station'),s.get('code_systeme_alti_serie')):s
+                for s in river_additions.get('level_stations',[]) if s.get('src')=='fr-hubeau' and s.get('code_station')
+                and s.get('code_systeme_alti_serie') is not None}
+    open_levels=[]
+    for s in open_rows:
+        if not any(i.get('label')=='Pegelstand' for i in s.get('items',[])):continue
+        known=curated_fr.get((s.get('code_station'),s.get('code_systeme_alti_serie')))
+        if known:
+            # Update the same instrument/datum without losing its reference
+            # levels. Another gauge or datum remains a distinct measurement.
+            open_levels.append({**s,**known,'items':s['items'],'history':s['history']})
+        else:open_levels.append(s)
+    for source in (europe_levels.get('stations',[]),river_additions.get('level_stations',[]),extra_sensors.get('level_stations',[]),uk_levels.get('stations',[]),open_levels):
         for raw in source:
             station=dict(raw)
             if not station.get('id'):
@@ -239,7 +288,7 @@ def build(root, output):
                 'attribution': spanish_catalogue.get('attribution'),
                 'license': spanish_catalogue.get('license'),
             })
-    level_updates=[value for value in (levels.get('fetched_at'),europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated'),uk_levels.get('updated')) if value]
+    level_updates=[value for value in (levels.get('fetched_at'),europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated'),uk_levels.get('updated'),open_water.get('updated')) if value]
     newest_level_update=max(level_updates,key=stamp_of) if level_updates else levels.get('fetched_at')
     levels={**levels,'fetched_at':newest_level_update,'stations':list(level_rows.values())}
 
@@ -278,6 +327,20 @@ def build(root, output):
             if not history.get(label): history[label]=points
         rows[key]={**known,'river':known.get('river') or station.get('river'),
                    'items':list(by_label.values()),'history':history}
+    for station in open_rows:
+        key=station['id']
+        if key in gb_curated:
+            # Keep curated UK reach identity, without discarding a newer
+            # observation from that exact measurement series.
+            old=rows.get(key)
+            if old and old.get('measure_id')==station.get('measure_id'):
+                rows[key]=merge_temperature_rows(old,{**station,'river':old.get('river'),
+                    'river_assignment':old.get('river_assignment')})
+            continue
+        if key in rows:
+            rows[key]=merge_temperature_rows(rows[key],station)
+        else:
+            rows[key]=station
     temperatures=[]
     for row in rows.values():
         items=[i for i in row.get('items',[]) if 'wassertemperatur' in i.get('label','').lower()]
@@ -299,7 +362,7 @@ def build(root, output):
     update_candidates=[(stamp_of(value),value) for value in
         (water.get('updated'),niz.get('updated'),brandenburg_snapshot.get('updated'),europe.get('updated'),
          europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated'),
-         uk_temperature.get('updated'),marine_extra.get('updated')) if value]
+         uk_temperature.get('updated'),marine_extra.get('updated'),open_water.get('updated')) if value]
     latest_update=max(update_candidates,default=(0,water.get('updated')),key=lambda item:item[0])[1]
     # The river geometry, not a second hard-coded name list, decides which
     # readings can colour a line. Keep every thermometer in the packet so the
@@ -316,6 +379,7 @@ def build(root, output):
             return value
     write(output/'level-map.json',{**{k:v for k,v in levels.items() if k in ('schema','fetched_at','source_url')},'packed_history':True,'stations':[{**s,'history':[[compact_time(p['t']),p['v']] for p in recent(s.get('history',[]))]} for s in levels.get('stations',[])]})
     write(output/'level-map-current.json',current_level_packet(levels,generated_at))
+    write(output/'app-water-current.json',app_packet(rows.values(),temperatures,levels['stations'],generated_at,stamp_of))
     # Publication, collection and measurement clocks are deliberately separate.
     collection=read(root/'collection-status.json')
     write(output/'data-health.json',{'schema':1,'generated_at':generated_at,'collection':collection,

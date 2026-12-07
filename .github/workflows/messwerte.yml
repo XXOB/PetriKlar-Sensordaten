@@ -124,6 +124,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_uk*.py' -v
           python -m unittest discover -s tests -p 'test_hungary_sources.py' -v
+          python -m unittest discover -s tests -p 'test_open_water_networks.py' -v
 
       - name: Schweiz
         timeout-minutes: 10
@@ -133,9 +134,15 @@ jobs:
         timeout-minutes: 10
         run: python country_pipeline.py NL || echo "::warning::NL nicht aktualisiert; letzter Stand bleibt erhalten."
 
+      - name: Offene europäische Gewässermessnetze abrufen
+        timeout-minutes: 3
+        continue-on-error: true
+        run: python open_water_networks.py
+
       - name: Laender zwischenspeichern
         run: |
           [ ! -f assets/data/syvel-hourly.json ] || git add assets/data/syvel-hourly.json
+          [ ! -f assets/data/open-water-stations-current.json ] || git add assets/data/open-water-stations-current.json
           [ ! -f assets/data/expanded-marine-current.json ] || git add assets/data/expanded-marine-current.json
           for land in AT CH NL; do
             [ ! -d "countries/$land/current" ] || git add "countries/$land/current"
