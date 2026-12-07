@@ -44,6 +44,26 @@ CMEMS_LOCAL = {
     "POLLENSA": ("Pollença", "Mittelmeer", "ES", 39.9046, 3.08847, 1.0, "SOCIB"),
 }
 
+# Operator Puertos del Estado, distributed under the licence stated in the
+# Copernicus INSITU_MED NetCDF, not downloaded from the Portus portal. Exact
+# water-temperature channel depth and precise station position checked in files.
+PDE_BUOYS = {
+    "6100196": ("Cabo Begur", 41.9001, 3.6476, 3.0),
+    "6100197": ("Mahón", 39.7076, 4.4359, 3.0),
+    "6100198": ("Cabo de Gata", 36.5703, -2.3399, 3.0),
+    "6100280": ("Tarragona, Außenboje", 40.6873, 1.4643, 3.0),
+    "6100281": ("Valencia, Außenboje", 39.5190, .1974, 3.0),
+    "6100417": ("Cabo de Palos", 37.6536, -.3116, 3.0),
+    "6100430": ("Dragonera", 39.5645, 2.0972, 3.0),
+    "6101404": ("Algeciras – Punta Carnero", 36.0700, -5.4200, .5),
+    "Barcelona-coast-buoy": ("Barcelona II, Küstenboje", 41.3235, 2.2072, .5),
+    "Ceuta-coast-buoy": ("Ceuta, Küstenboje", 35.9000, -5.3300, .5),
+    "Malaga-coast-buoy": ("Málaga, Küstenboje", 36.6385, -4.4411, .5),
+    "Melilla-coast-buoy": ("Melilla, Küstenboje", 35.3193, -2.9438, .5),
+    "Tarifa-coast-buoy": ("Tarifa, Küstenboje", 36.0025, -5.5924, .5),
+    "Tarragona-coast-buoy": ("Tarragona, Küstenboje", 41.0700, 1.1900, .5),
+}
+
 
 def local_marker(row, kind):
     row.update(marine_station_kind=kind, marine_point_only=True)
@@ -154,6 +174,53 @@ def socib_local(ident, blob, now):
     return local_marker(r, "local_mooring")
 
 
+def pde_buoy(ident, blob, now):
+    """Use only the licensed, fixed Puertos del Estado instrument and horizon."""
+    from netCDF4 import Dataset
+    name, lat, lon, depth = PDE_BUOYS[ident]
+    with Dataset("pde.nc", memory=blob) as dataset:
+        if (getattr(dataset,"platform_code", "").strip() != ident or
+                getattr(dataset,"institution_edmo_code", "") != "2751" or
+                getattr(dataset,"institution", "").strip() != "Puertos del Estado" or
+                getattr(dataset,"source", "").strip().lower() != "mooring" or
+                getattr(dataset,"license", "").strip() != CMEMS_LICENSE):
+            return None
+        v = dataset.variables
+        if (v["DEPH"].dimensions != ("DEPTH",) or v["DEPH"].units != "m" or
+                v["TIME"].units != "days since 1950-01-01T00:00:00Z" or
+                v["TEMP"].units not in ("degrees_C", "degree_C") or
+                any(v[k].dimensions != ("TIME", "DEPTH") for k in ("TEMP", "TEMP_QC")) or
+                any(v[k].dimensions != ("TIME",) for k in
+                    ("TIME", "TIME_QC", "POSITION_QC", "PRECISE_LATITUDE", "PRECISE_LONGITUDE"))):
+            return None
+        depths = v["DEPH"][:].tolist()
+        if depths.count(depth) != 1:
+            return None
+        i = depths.index(depth)
+        point_vars = [v[k][:].tolist() for k in ("TIME", "TIME_QC", "POSITION_QC", "PRECISE_LATITUDE", "PRECISE_LONGITUDE")]
+        at_zero = datetime(1950, 1, 1, tzinfo=timezone.utc)
+        points, quality = {}, {}
+        for days, time_qc, pos_qc, a, b, raw, temp_qc in zip(
+                *point_vars, v["TEMP"][:, i].tolist(), v["TEMP_QC"][:, i].tolist()):
+            if (days is None or any(q not in (1, 2) for q in (time_qc, pos_qc, temp_qc)) or
+                    a is None or b is None or not (abs(a-lat) < .02 and abs(b-lon) < .025)):
+                continue
+            observed = at_zero + timedelta(seconds=round(days*86400))
+            val = valid(raw, observed, now)
+            if val is not None:
+                points[observed] = val
+                quality[observed] = 2 in (time_qc, pos_qc, temp_qc)
+    if not points:
+        return None
+    sea = "Straße von Gibraltar" if ident in ("6101404", "Ceuta-coast-buoy", "Tarifa-coast-buoy") else "Mittelmeer"
+    row = record("marine-cmems-pde-"+ident.lower(), name, sea, "ES", lat, lon,
+                 "cmems-pde-marine", CMEMS_DOI, list(points.items()), depth_m=depth,
+                 attribution="Puertos del Estado · E.U. Copernicus Marine Service Information (DOI 10.48670/moi-00044)",
+                 provisional=quality[max(points)], license_name="Copernicus Marine Service Licence", license_url=CMEMS_LICENSE)
+    row["source_station"] = ident
+    return local_marker(row, "coastal_buoy") if depth < 1 else {**row, "marine_station_kind":"moored_buoy"}
+
+
 def collect(now, get=get_bytes):
     dates = [(now - timedelta(days=i)).strftime("%Y%m%d") for i in (0, 1)]
     start = (now - timedelta(hours=72)).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -161,8 +228,9 @@ def collect(now, get=get_bytes):
     jobs = [("MF", MF_CSV.format(year=y)) for y in sorted(set(day[:4] for day in dates))]
     jobs += [("RMN", ISPRA), ("HTMNET", mio)]
     jobs += [(ident, f"{CMEMS_DATA}/{day}/MO_TS_MO_{ident}_{day}.nc") for ident in CMEMS_LOCAL for day in dates]
+    jobs += [(ident, f"{CMEMS_DATA}/{day}/IR_TS_MO_{ident}_{day}.nc") for ident in PDE_BUOYS for day in dates]
     rows = {}
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=6) as executor:
         for station, future in [(key, executor.submit(get, url)) for key, url in jobs]:
             try:
                 blob = future.result()
@@ -173,7 +241,7 @@ def collect(now, get=get_bytes):
                 elif station == "HTMNET":
                     extra = htmnet(blob.decode("utf8"), now)
                 else:
-                    row = socib_local(station, blob, now)
+                    row = pde_buoy(station, blob, now) if station in PDE_BUOYS else socib_local(station, blob, now)
                     extra = [row] if row else []
                 for r in extra:
                     sid = r["id"]

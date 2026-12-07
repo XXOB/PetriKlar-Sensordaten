@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timezone
 
 from expanded_river_sources import make_row, tags_and_stations
-from expanded_marine_sources import meteo_france, italy_rmn, htmnet
+from expanded_marine_sources import meteo_france, italy_rmn, htmnet, pde_buoy, CMEMS_LICENSE
 
 NOW=datetime(2026,12,7,9,10,tzinfo=timezone.utc)
 
@@ -48,3 +48,40 @@ St[1].bindPopup("<table><caption><b>ANCONA<br>07/12/2026&nbsp;09:00 GMT</b></cap
         self.assertEqual(len(older),1)
         self.assertTrue(older[0]['marine_point_only'])
         self.assertEqual(older[0]['items'][0]['time'],'2026-12-05T22:58:00Z')
+
+    def test_pde_requires_licensed_in_situ_water_temperature_and_correct_position(self):
+        try:
+            from netCDF4 import Dataset
+        except ImportError:
+            self.skipTest("optional netCDF4")
+        def fixture(licence):
+            d = Dataset("pde-fixture.nc", "w", memory=24576)
+            d.platform_code = "Malaga-coast-buoy"
+            d.institution_edmo_code = "2751"
+            d.institution = "Puertos del Estado"
+            d.source = "mooring"
+            d.license = licence
+            d.createDimension("TIME", 4)
+            d.createDimension("DEPTH", 2)
+            for k, dtype, dims, units, values in (
+                ("DEPH", "f8", ("DEPTH",), "m", [0, .5]),
+                ("TIME", "f8", ("TIME",), "days since 1950-01-01T00:00:00Z", [28099+x/24 for x in (4,5,6,7)]),
+                ("TIME_QC", "i1", ("TIME",), "1", [1]*4),
+                ("POSITION_QC", "i1", ("TIME",), "1", [1,1,1,4]),
+                ("PRECISE_LATITUDE", "f8", ("TIME",), "degree_north", [36.6385,36.6385,37,36.6385]),
+                ("PRECISE_LONGITUDE", "f8", ("TIME",), "degree_east", [-4.4411]*4),
+                ("TEMP", "f8", ("TIME","DEPTH"), "degree_C", [[30,16],[31,5],[32,20],[33,21]]),
+                ("TEMP_QC", "i1", ("TIME","DEPTH"), "1", [[1,1],[1,4],[1,1],[1,1]]),
+            ):
+                v = d.createVariable(k, dtype, dims)
+                v.units = units
+                v[:] = values
+            return bytes(d.close())
+        row = pde_buoy("Malaga-coast-buoy",fixture(CMEMS_LICENSE),NOW)
+        self.assertEqual(row['items'][0]['value'],16)
+        self.assertEqual(row['items'][0]['time'],'2026-12-07T04:00:00Z')
+        self.assertEqual(len(row['history']['Wassertemperatur']),1)
+        self.assertEqual(row['marine_temperature_depth_m'],.5)
+        self.assertTrue(row['marine_point_only'])
+        self.assertIn('Puertos del Estado',row['attribution'])
+        self.assertIsNone(pde_buoy("Malaga-coast-buoy",fixture("restricted"),NOW))
