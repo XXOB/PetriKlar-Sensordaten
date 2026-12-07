@@ -18,6 +18,8 @@ import re
 import time
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
+
+from expanded_river_sources import collect as collect_ebro, SOURCE as EBRO_SAICA_SOURCE
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -776,8 +778,8 @@ def parse_duero_temperatures(payload: dict, geojson: dict, now: float, previous:
     for feature in features:
         p = feature.get('properties') or {}
         station = str(p.get('id') or '')
-        if (str(p.get('river') or '').strip().casefold() != 'duero'
-                or not re.fullmatch(r'EC\d+', station) or number(p.get('comm')) != 0
+        river = str(p.get('river') or '').strip()
+        if (not river or not re.fullmatch(r'EC\d+', station) or number(p.get('comm')) != 0
                 or not str(p.get('id_te') or '').startswith(station + '_')):
             continue
         temp, seconds = number(p.get('te_value')), number(p.get('timestamp'))
@@ -789,7 +791,9 @@ def parse_duero_temperatures(payload: dict, geojson: dict, now: float, previous:
         if geom.get('type') != 'Point' or len(coordinates) < 2:
             continue
         lon, lat = map(number, coordinates[:2])
-        if lon is None or lat is None or distance_km(lon, lat, route) > .3:
+        if lon is None or lat is None or not (39 < lat < 44 and -8 < lon < -1):
+            continue
+        if river.casefold() == 'duero' and distance_km(lon, lat, route) > .3:
             continue
         sid = DUERO_SAICA_SOURCE + '-' + station.lower()
         old = rows.get(sid, {})
@@ -804,7 +808,9 @@ def parse_duero_temperatures(payload: dict, geojson: dict, now: float, previous:
         latest = history[-1]
         rows[sid] = {
             'id': sid, 'name': str(p.get('station') or p.get('location') or station),
-            'lat': lat, 'lon': lon, 'river': 'Duero', 'country': 'ES', 'src': DUERO_SAICA_SOURCE,
+            'lat': lat, 'lon': lon, 'river': river, 'country': 'ES', 'src': DUERO_SAICA_SOURCE,
+            'measurement_medium': 'inland_water',
+            'water_body_type': 'canal' if river.casefold().startswith('canal') else 'river',
             'source_url': DUERO_SAICA_TABLE, 'attribution': 'Confederación Hidrográfica del Duero · SIRCA/SAICA',
             'data_note': 'Vorläufige Wassertemperatur der amtlichen Messstelle (SIRCA/SAICA).',
             'params': {'wt': True},
@@ -1274,6 +1280,15 @@ def main():
         duero = [s for s in old_temperatures if s.get('src') == DUERO_SAICA_SOURCE
                  and has_recent_temperature(s, now)]
     try:
+        ebro = collect_ebro(datetime.fromtimestamp(now, timezone.utc), old_temperatures)
+        if not ebro:
+            raise RuntimeError('No usable CHEbro measurements or cached rows')
+        print('CHEbro SAICA temperature stations:', len(ebro))
+    except Exception as exc:
+        errors[EBRO_SAICA_SOURCE] = str(exc)[:240]
+        ebro = [s for s in old_temperatures if s.get('src') == EBRO_SAICA_SOURCE
+                and has_recent_temperature(s, now)]
+    try:
         sources['it-arpa-lombardia'] = arpa_levels(geojson, now)
         print('ARPA Lombardia Ticino-Pegel:', len(sources['it-arpa-lombardia']))
     except Exception as exc:
@@ -1323,9 +1338,9 @@ def main():
         'level_stations': list(merged.values()),
         'temperature_stations': [s for s in old_temperatures
                                  if s.get('src') not in ('fr-hubeau-temperature', 'fr-synapses',
-                                                         'it-bolzano', 'it-arpae', DUERO_SAICA_SOURCE)]
+                                                         'it-bolzano', 'it-arpae', DUERO_SAICA_SOURCE, EBRO_SAICA_SOURCE)]
                                 + french_temperatures + seine_temperatures + bolzano_temperatures
-                                + arpae_temperatures + duero,
+                                + arpae_temperatures + duero + ebro,
         'source_report': {
             'at-ktn': {'count': len(sources['at-ktn']), 'url': KTN_URL},
             'at-stmk': {'count': len(sources['at-stmk']), 'url': STMK_BASE},
@@ -1341,6 +1356,7 @@ def main():
                             'measured_count': sum(s['items'][0]['value'] is not None
                                                   for s in seine_temperatures),
                             'source_url': SYNAPSES_PAGE},
+            EBRO_SAICA_SOURCE: {'count': len(ebro), 'source_url': 'https://saica.chebro.es/json.php'},
             DUERO_SAICA_SOURCE: {'count': len(duero), 'source_url': DUERO_SAICA_TABLE},
             'it-arpa-lombardia': {'count': len(sources['it-arpa-lombardia']), 'dataset': ARPA_DATA},
             'it-arpav': {'count': len(sources['it-arpav']), 'dataset': VENETO_LEVELS},

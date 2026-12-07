@@ -30,8 +30,13 @@ class DueroTests(unittest.TestCase):
 
     def test_never_treats_air_bad_communication_or_old_values_as_water(self):
         rows=[feature(te_value=None),feature(te_value=-1.7),feature(timestamp=NOW-90000),
-              feature(comm=1),feature(river='Pisuerga')]
+              feature(comm=1)]
         self.assertEqual(parse_duero_temperatures({'features':rows},GEOMETRY,NOW,[]),[])
         off=feature()
         off['geometry']['coordinates'][1]=42
         self.assertEqual(parse_duero_temperatures({'features':[off]},GEOMETRY,NOW,[]),[])
+
+    def test_tributary_is_available_under_its_own_name(self):
+        rows=parse_duero_temperatures({'features':[feature(river='Pisuerga')]},GEOMETRY,NOW,[])
+        self.assertEqual(rows[0]['river'],'Pisuerga')
+        self.assertEqual(rows[0]['water_body_type'],'river')

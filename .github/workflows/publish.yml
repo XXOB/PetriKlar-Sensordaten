@@ -12,6 +12,8 @@ on:
       # New river importers/geometry can ship a verified snapshot before the
       # next scheduled measurement run. Hourly data commits use workflow_run.
       - fetch_river_sensor_additions.py
+      - expanded_river_sources.py
+      - expanded_marine_sources.py
       - fetch_wasserwerte.py
       - bsh_marnet.py
       - fetch_air_temperature.py
@@ -71,7 +73,7 @@ jobs:
           cp europe-temperature.json europe-level.json europe-directory.json _site/
           cp -r packets _site/
           mkdir -p _site/assets/data
-          for file in lfu-brandenburg-current.json extra-sensors.json river-sensor-additions.json uk-river-sensors.json uk-river-temperatures.json spanish-river-stations.json; do
+          for file in lfu-brandenburg-current.json extra-sensors.json river-sensor-additions.json uk-river-sensors.json uk-river-temperatures.json spanish-river-stations.json expanded-marine-current.json; do
             [ ! -f "assets/data/$file" ] || cp "assets/data/$file" _site/assets/data/
           done
           cp wassertemperatur_verlauf.json _site/

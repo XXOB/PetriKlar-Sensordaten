@@ -84,6 +84,8 @@ def build(root, output):
     # The UK collector publishes its own source file. It must be part of the
     # canonical packet BEFORE first paint, not only a later browser-side merge.
     uk_temperature=read(root/'assets/data/uk-river-temperatures.json')
+    uk_levels=read(root/'assets/data/uk-river-sensors.json')
+    marine_extra=read(root/'assets/data/expanded-marine-current.json')
     # Die Nachbarnetze holen eigene Laeufe (Messwerte AT/CH/NL). Ohne sie
     # fehlen dem Paket die Stationen von Land Tirol, Vorarlberg, BAFU und
     # Rijkswaterstaat, und jede Karte muesste sie im Browser nachladen.
@@ -201,7 +203,7 @@ def build(root, output):
     # from the static packet.
     level_rows={str(s.get('id')):s for s in levels.get('stations',[])
                 if s.get('id') and numeric((s.get('current') or {}).get('v',(s.get('current') or {}).get('value')))!=-777}
-    for source in (europe_levels.get('stations',[]),river_additions.get('level_stations',[]),extra_sensors.get('level_stations',[])):
+    for source in (europe_levels.get('stations',[]),river_additions.get('level_stations',[]),extra_sensors.get('level_stations',[]),uk_levels.get('stations',[])):
         for raw in source:
             station=dict(raw)
             if not station.get('id'):
@@ -237,7 +239,7 @@ def build(root, output):
                 'attribution': spanish_catalogue.get('attribution'),
                 'license': spanish_catalogue.get('license'),
             })
-    level_updates=[value for value in (levels.get('fetched_at'),europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated')) if value]
+    level_updates=[value for value in (levels.get('fetched_at'),europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated'),uk_levels.get('updated')) if value]
     newest_level_update=max(level_updates,key=stamp_of) if level_updates else levels.get('fetched_at')
     levels={**levels,'fetched_at':newest_level_update,'stations':list(level_rows.values())}
 
@@ -249,7 +251,7 @@ def build(root, output):
     # verschiedenen Minuten. Es gewinnt der juengere Messwert, nicht die
     # zuletzt gelesene Datei.
     for station in (europe.get('stations',[])+extra_sensors.get('temperature_stations',[])
-                    +river_additions.get('temperature_stations',[])):
+                    +river_additions.get('temperature_stations',[])+marine_extra.get('stations',[])):
         station=dict(station)
         if station.get('country')=='NL' and not station.get('river'):
             station['river']=nl_waters.get(station.get('name',''), '')
@@ -297,7 +299,7 @@ def build(root, output):
     update_candidates=[(stamp_of(value),value) for value in
         (water.get('updated'),niz.get('updated'),brandenburg_snapshot.get('updated'),europe.get('updated'),
          europe_levels.get('updated'),river_additions.get('updated'),extra_sensors.get('updated'),
-         uk_temperature.get('updated')) if value]
+         uk_temperature.get('updated'),marine_extra.get('updated')) if value]
     latest_update=max(update_candidates,default=(0,water.get('updated')),key=lambda item:item[0])[1]
     # The river geometry, not a second hard-coded name list, decides which
     # readings can colour a line. Keep every thermometer in the packet so the

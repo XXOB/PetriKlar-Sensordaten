@@ -259,10 +259,10 @@ CMEMS_FIXED = {
 }
 
 
-def cmems_readings(blob, ident, now):
+def cmems_readings(blob, ident, now, fixed=CMEMS_FIXED):
     """Same sensor/horizon across files; ignore untested, modeled and bad data."""
     from netCDF4 import Dataset
-    _, _, _, ref_lat, ref_lon, wanted_depth, _ = CMEMS_FIXED[ident]
+    _, _, _, ref_lat, ref_lon, wanted_depth, _ = fixed[ident]
     with Dataset("buoy.nc", memory=blob) as dataset:
         if (getattr(dataset, "platform_code", "").strip() != ident or
                 getattr(dataset, "source", "").strip().lower() != "moored surface buoy" or
