@@ -429,6 +429,16 @@ def build(root, output):
             if kind=='temperature':
                 points=[p for p in points if accepted(station['id'],p)]
                 points += [p for p in archive_by_id.get(str(station['id']),[]) if accepted(station['id'],p)]
+                # The map history is intentionally reduced to six-hour points.
+                # The station archive must retain the original hourly history,
+                # otherwise the app loses fine day/week curves at publication.
+                original=rows.get(str(station['id']),{})
+                original_series=next((str(i['source_series']) for i in original.get('items',[])
+                                      if i.get('label')==channel and i.get('source_series')),None)
+                if original_series==source_series:
+                    raw_history=original.get('history') or {}
+                    if isinstance(raw_history,dict):
+                        points += [p for p in raw_history.get(channel,[]) if accepted(station['id'],p)]
                 for values in station.get('history',{}).values():points+=values
                 points += [{'t':i.get('time'),'v':i.get('value')} for i in station.get('items',[])]
             else:
