@@ -7,7 +7,7 @@ from build_sensor_packets import build
 
 
 class MapPacketResolution(unittest.TestCase):
-    def test_four_hour_history_keeps_real_latest_readings_and_current(self):
+    def test_six_hour_history_keeps_real_latest_readings_and_current(self):
         now=datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0)
         points=[{'t':(now-timedelta(minutes=15*i)).isoformat(),'v':i} for i in range(9*24*4)]
         with tempfile.TemporaryDirectory() as directory:
@@ -18,9 +18,9 @@ class MapPacketResolution(unittest.TestCase):
             build(root,root/'packets')
             station=json.loads((root/'packets/level-map.json').read_text())['stations'][0]
             history=station['history']
-            self.assertLessEqual(len(history),49)
+            self.assertLessEqual(len(history),33)
             self.assertEqual(station['current'],points[0])
-            self.assertEqual(len({t//14400000 for t,v in history}),len(history))
+            self.assertEqual(len({t//21600000 for t,v in history}),len(history))
             originals={int(datetime.fromisoformat(p['t']).timestamp()*1000):p['v'] for p in points}
             self.assertTrue(all(originals[t]==v for t,v in history))
             self.assertEqual(history[-1],[int(now.timestamp()*1000),0])

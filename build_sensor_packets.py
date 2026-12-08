@@ -85,7 +85,8 @@ def app_packet(quality, temperatures, levels, generated_at, stamp_of):
               'license','license_url','provider_terms_url','reuse_basis','attribution','source_station','measure_id','water_body_type',
               'source_waterbody','source_timezone','level_series_id','level_reference',
               'measurement_medium','station_class','level_datum','code_systeme_alti_serie','refs',
-              'statistics','references','thresholds','characteristics','history_baseline','params','sampling_height','sampling_reference',
+              'statistics','references','reference_source','reference_source_url','reference_derived','reference_issue',
+              'thresholds','characteristics','history_baseline','params','sampling_height','sampling_reference',
               'source_api_url','source_link_kind','external_measurements','marine_temperature_depth_m','marine_temperature_depth_class')
     for group,kind in ((quality,'quality'),(temperatures,'temperature'),(levels,'level')):
         for s in group:
