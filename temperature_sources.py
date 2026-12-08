@@ -22,6 +22,8 @@ RIVERS["odra"] = "Oder"
 # PEGELONLINE's water name for the actual river reach at Potsdam. Nearby
 # Havel-Oder and Elbe-Havel canals are deliberately not classified as Havel.
 RIVERS["potsdamer havel"] = "Havel"
+# The app also needs the off-map continuous Hessian monitoring sites.
+RIVERS.update({x.casefold(): x for x in ("Nidda", "Schwarzbach", "Kinzig", "Fulda", "Werra")})
 PO = "https://www.pegelonline.wsv.de/webservices/rest-api/v2/"
 IMGW_HYDRO = "https://danepubliczne.imgw.pl/api/data/hydro/format/json"
 NIZ = "https://inovum-services.de/gmb/md/v1/gewaesser;1.0.0?page%5Blimit%5D=1000"
@@ -166,6 +168,28 @@ def niz():
     return result
 
 
+def hlnug_days(sid, parameter, end, days=8):
+    """The chart API silently caps responses at 48 half-hour points.
+
+    A multi-day request therefore returns the FIRST day, not the latest day.
+    Fetch exact UTC day-sized windows, newest first, with four workers max.
+    """
+    end = int(end) // 1800 * 1800
+    def day(offset):
+        until = end - offset * 86400
+        url = HLNUG + f"getStationChartData/{sid}/{parameter}/{until-86400}/{until}?pad=1&valueType=1"
+        try:
+            chart = fetch_json(url)
+            return [{"t": p[0], "v": p[1]} for p in (chart[0].get('data', []) if chart else [])
+                    if len(p) >= 2 and p[1] is not None and (until-86400)*1000 <= p[0] <= until*1000]
+        except Exception as error:
+            print(f"[Temperatur/HLNUG] {sid}/{parameter}, Tagesabschnitt {offset}: {error}")
+            return []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        points = [p for chunk in pool.map(day, range(days)) for p in chunk]
+    return list({p['t']: p for p in sorted(points, key=lambda p:p['t'])}.values())
+
+
 def hlnug():
     stations = fetch_json(HLNUG + "getThemeStations/6/63,67,55,69,110,126,138,144?tformat=d.m.Y%20H:i")
     selected = [s for s in stations if str(s.get("isConti")) == "1" and s.get("displayName", "").split(",")[0].strip().casefold() in RIVERS]
@@ -174,12 +198,19 @@ def hlnug():
         try:
             sid = str(s["stationId"])
             end = min(int(s.get("lastTimestampValueType1") or time.time()), int(time.time()))
-            url = HLNUG + f"getStationChartData/{sid}/150/{end-8*86400}/{end+3600}?pad=1&valueType=1"
-            chart = fetch_json(url)
-            points = [{"t": p[0], "v": p[1]} for p in (chart[0].get("data", []) if chart else [])]
+            url = HLNUG + f"getStationChartData/{sid}/150/{end-86400}/{end}?pad=1&valueType=1"
+            points = hlnug_days(sid, 150, end)
             parts = s["displayName"].split(",")
             r = row("he-" + sid, ",".join(parts[1:]).strip(), parts[0].strip(), s["lat"], s["lon"], "hlnug", url, points)
             if r:
+                # Preserve the same eight-day oxygen history for the app's
+                # own quality archive, rather than external-only chart links.
+                oxygen = hourly([p for p in hlnug_days(sid, 124, end)
+                                 if isinstance(p['v'], (int,float)) and p['v'] >= 0])
+                if oxygen:
+                    last = oxygen[-1]
+                    r['items'].append({'label':'Sauerstoff','value':last['v'],'unit':'mg/l','time':last['t']})
+                    r['history']['Sauerstoff'] = oxygen
                 result.append(r)
         except Exception as ex:
             print(f"[Temperatur/HLNUG] {s.get('displayName')}: {ex}")

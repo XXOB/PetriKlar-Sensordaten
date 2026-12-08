@@ -109,6 +109,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_undine.py' -v
           python -m unittest discover -s tests -p 'test_lfu_brandenburg_temperature.py' -v
           python -m unittest discover -s tests -p 'test_lahn_temperature.py' -v
+          python -m unittest discover -s tests -p 'test_hlnug_history.py' -v
           python -m unittest discover -s tests -p 'test_temperature_snapshot_recovery.py' -v
           python -m unittest discover -s tests -p 'test_marine_public_buoys.py' -v
           python -m unittest discover -s tests -p 'test_expanded_sources.py' -v

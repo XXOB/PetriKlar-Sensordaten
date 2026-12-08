@@ -13,6 +13,9 @@ on:
       - assets/data/open-water-reuse.json
       - assets/data/open-water-stations-current.json
       - temperature_plausibility.py
+      - temperature_sources.py
+      - temperatur_zusatz.json
+      - wassertemperatur_verlauf.json
       - tools/publish_latest_syvel.py
       - collection_control.py
       - country_pipeline.py
