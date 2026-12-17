@@ -1,8 +1,8 @@
 {
-  "status": "failure",
-  "started_at": "2026-12-17T03:18:34.615393+00:00",
-  "finished_at": "2026-12-17T04:02:09.948416+00:00",
-  "previous_finished_at": "2026-12-17T02:46:04.389995+00:00",
-  "run_id": "49966308802",
-  "run_url": "https://github.com/XXOB/PetriKlar-Sensordaten/actions/runs/49966308802"
+  "status": "success",
+  "started_at": "2026-12-17T04:03:43.704763+00:00",
+  "finished_at": "2026-12-17T04:30:19.073594+00:00",
+  "previous_finished_at": "2026-12-17T04:02:09.948416+00:00",
+  "run_id": "49968662751",
+  "run_url": "https://github.com/XXOB/PetriKlar-Sensordaten/actions/runs/49968662751"
 }
