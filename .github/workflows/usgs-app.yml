@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - usgs_app_sources.py
+      - regional_temperature_map.py
+      - assets/data/regional-temperature-geometries.json
       - .github/workflows/usgs-app.yml
 permissions:
   contents: write
@@ -25,12 +27,16 @@ jobs:
         with:
           python-version: '3.12'
       - name: USGS importer tests (no external requests)
-        run: python -m unittest discover -s tests -p test_usgs_app.py -v
+        run: |
+          python -m unittest discover -s tests -p test_usgs_app.py -v
+          python -m unittest discover -s tests -p test_regional_temperature_map.py -v
       - name: Collect original USGS inland observations for the app only
         env:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}
         run: python usgs_app_sources.py
+      - name: Regional Poland and USA temperature map packets
+        run: python regional_temperature_map.py
       - name: Store dedicated app feed and archives
         run: |
-          git add assets/data/usgs-app-current.json packets/app-usgs-current.json packets/app-usgs/archive
+          git add assets/data/usgs-app-current.json packets/app-usgs-current.json packets/app-usgs/archive packets/regional-temperature-map
           bash commit_sensor_data.sh

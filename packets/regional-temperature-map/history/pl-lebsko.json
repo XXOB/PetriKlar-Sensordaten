@@ -1,0 +1,1 @@
+{"schema":1,"waterbody_id":"pl-lebsko","generated_at":"2027-01-01T20:17:34.076001+00:00","stations":{"pl-imgw-154170090":{"source_series":"imgw:154170090:water-temperature","unit":"°C","values":[{"t":"2026-12-31T06:00:00+00:00","v":4.6}]}}}

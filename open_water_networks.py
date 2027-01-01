@@ -229,7 +229,8 @@ def poland(payload,now):
               IMGW+'/id/'+sid,credit,REUSE_LABEL,REUSE_BASIS,measures,source_station=sid,
               provider_terms_url=IMGW_TERMS,reuse_basis='EU-2023-138-annex-2-environment',
               source_timezone='UTC',source_waterbody=s['rzeka'],river_assignment='agency-catalogue',
-              water_body_type='lake' if s['rzeka'].startswith('Jez.') else 'lagoon' if s['rzeka'].startswith('Zalew') else 'river')
+              water_body_type='coast' if s['rzeka'] in {'Bałtyk','Morze Bałtyckie'} else 'lake' if s['rzeka'].startswith('Jez.') else 'lagoon' if s['rzeka'].startswith('Zalew') else 'river',
+              measurement_medium='sea_water' if s['rzeka'] in {'Bałtyk','Morze Bałtyckie'} else 'inland_water')
         if v:stations.append(v)
     return stations
 
