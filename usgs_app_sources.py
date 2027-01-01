@@ -204,13 +204,13 @@ def archive(root, stations, now):
             for point in points + [{'t': item['time'], 'v': item['value']}]:
                 dt = timestamp(point.get('t'))
                 value = point.get('v')
-                if dt and now-timedelta(days=366) <= dt <= now+timedelta(minutes=15) and isinstance(value, (int, float)) and math.isfinite(value):
-                    bucket = int(dt.timestamp() // (3600 if dt >= now-timedelta(days=30) else 14400))
+                if dt and now-timedelta(days=30) <= dt <= now+timedelta(minutes=15) and isinstance(value, (int, float)) and math.isfinite(value):
+                    bucket = int(dt.timestamp() // (3600 if dt >= now-timedelta(days=7) else 14400))
                     if bucket not in by_time or dt > timestamp(by_time[bucket]['t']):
                         by_time[bucket] = {'t': dt.isoformat(), 'v': value}
             channel = {'unit': item['unit'], 'source_series': item['source_series'],
                        'values': sorted(by_time.values(), key=lambda x: x['t'])}
-            packet = {'schema': 1, 'id': station['id'], 'kind': kind, 'app_only': True}
+            packet = {'schema': 1, 'id': station['id'], 'kind': kind, 'app_only': True, 'retention_days': 30, 'fine_days': 7}
             packet.update({'parameters': {item['label']: channel}} if kind == 'quality' else channel)
             write(dest, packet)
 

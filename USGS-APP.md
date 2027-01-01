@@ -22,7 +22,7 @@ Originaleinheiten bleiben im Datenfeed erhalten: `degC`/`degF` werden als °C/°
 
 Originalmesszeitpunkte werden als dasselbe Zeitinstant mit expliziter UTC-Zeitzone gespeichert. `fetched_at` ist getrennt und wird nicht zum Messzeitpunkt umgedeutet. Vorläufigkeitsstatus, Qualifier und Serien-ID bleiben erhalten. Pegelwerte in ft beziehen sich auf den lokalen Pegelnullpunkt: Das Höhendatum der Geländehöhe wird ausdrücklich **nicht** als Bezug der Pegelbeobachtung ausgegeben. Keine erfundenen Mittel-/Hochwassermarken oder Wassertiefen.
 
-Das neue Archiv beginnt mit den tatsächlich abgefragten Beobachtungen. Stündliche Snapshot-Sammlung ist keine vollständige 15-Minuten-Zeitreihe; es wird kein rückwirkender 30-Tage-Verlauf erfunden. Erste 30 Tage höchstens ein echter Messpunkt pro Stunde, danach vierstündlich bis 366 Tage. Ein Wechsel von Instrument oder Einheit setzt den betroffenen Verlauf zurück, statt inkompatible Reihen zu mischen.
+Das neue Archiv beginnt mit den tatsächlich abgefragten Beobachtungen. Stündliche Snapshot-Sammlung ist keine vollständige 15-Minuten-Zeitreihe; es wird kein rückwirkender 30-Tage-Verlauf erfunden. Für die App-Zeiträume reichen **30 Tage**: die ersten sieben Tage höchstens ein echter Messpunkt pro Stunde, ältere Punkte vierstündlich. Das begrenzt Datenvolumen und Speicherbedarf für das große zusätzliche Messnetz. Ein Wechsel von Instrument oder Einheit setzt den betroffenen Verlauf zurück, statt inkompatible Reihen zu mischen. Die bisherigen europäischen Archive werden nicht geändert.
 
 ## Betrieb
 
