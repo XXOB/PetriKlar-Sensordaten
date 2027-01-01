@@ -143,6 +143,9 @@ class USGSAppTests(unittest.TestCase):
         self.assertEqual(values['Sauerstoff']['unit'],'mg/l')
         self.assertEqual(values['O₂-Sättigung']['unit'],'%')
         self.assertEqual(values['Trübung']['unit'],'FNU')
+        a,b=pair('63680','4.1',unit_of_measure='_FNU')
+        real=U.normalize([a],[b],NOW)[0]['items'][0]
+        self.assertEqual(real['unit'],'FNU');self.assertEqual(real['source_unit'],'_FNU')
         self.assertTrue(rows[0]['params']['o2'] and rows[0]['params']['tr'])
         for code, unit in [('63675','NTU'),('00076','NTU'),('63676','NTRU')]:
             a,b=pair(code,'2.5');self.assertEqual(U.normalize([a],[b],NOW)[0]['items'][0]['unit'],unit)

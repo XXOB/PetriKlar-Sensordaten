@@ -29,7 +29,7 @@ PARAMETERS = {'00010': ('Wassertemperatur', '°C'), '00011': ('Wassertemperatur'
 INLAND = {'ST': 'river', 'LK': 'lake', 'ST-CA': 'canal', 'ST-DCH': 'canal'}
 UNITS = {'degC': '°C', 'degF': '°F', 'ft3/s': 'ft³/s', 'ft^3/s': 'ft³/s', 'ft': 'ft',
          'mg/l': 'mg/l', 'mg/L': 'mg/l', '% saturatn': '%', '%': '%', 'percent': '%',
-         'FNU': 'FNU', 'NTU': 'NTU', 'NTRU': 'NTRU'}
+         'FNU': 'FNU', '_FNU': 'FNU', 'NTU': 'NTU', '_NTU': 'NTU', 'NTRU': 'NTRU', '_NTRU': 'NTRU'}
 LICENSE = 'https://api.waterdata.usgs.gov/ogcapi/v1/'
 
 
@@ -253,8 +253,9 @@ def collect(root=ROOT, client=None, now=None):
         raise ValueError('No valid USGS app stations; previous data kept')
     source_counts = Counter(PARAMETERS[p['properties']['parameter_code']][0] for p in observations if p.get('properties', {}).get('parameter_code') in PARAMETERS)
     measured_counts = Counter(i['label'] for s in stations for i in s['items'])
-    if any(n >= 5 and not measured_counts[label] for label, n in source_counts.items()):
-        raise ValueError('A complete USGS measurement channel was lost during validation; previous data kept')
+    lost = [label for label, n in source_counts.items() if n >= 5 and not measured_counts[label]]
+    if lost:
+        raise ValueError('USGS measurement channels lost during validation; previous data kept: ' + ', '.join(lost))
     old = read(root/'packets/app-usgs-current.json')
     if len(stations) < .7*len(old.get('stations', [])):
         raise ValueError('USGS station count dropped unexpectedly; refusing partial replacement')
