@@ -14,7 +14,7 @@ NOW = datetime(2027, 1, 1, 12, tzinfo=timezone.utc)
 
 
 def pair(code='00010', value='10', **changes):
-    unit = {'00010': 'degC', '00011': 'degF', '00060': 'ft^3/s', '00065': 'ft'}[code]
+    unit = {'00010': 'degC', '00011': 'degF', '00060': 'ft^3/s', '00065': 'ft','00300':'mg/l','00301':'% saturatn','63680':'FNU','63675':'NTU','00076':'NTU','63676':'NTRU'}[code]
     tid = 'abc' + code
     props = {'monitoring_location_id': 'USGS-01646500', 'time_series_id': tid,
              'parameter_code': code, 'statistic_id': '00011', 'time': NOW.isoformat(),
@@ -134,6 +134,41 @@ class USGSAppTests(unittest.TestCase):
         request = U.Request(U.API + 'collections', headers={'X-Api-Key': 'NOT-A-REAL-KEY'})
         with self.assertRaises(ValueError):
             U.USGSRedirect().redirect_request(request, None, 302, 'Found', {}, 'https://example.org/steal')
+
+    def test_quality_channels_keep_exact_units_and_instruments(self):
+        pairs = [pair('00300','8.5'),pair('00301','95'),pair('63680','4.1')]
+        rows = U.normalize([x[0] for x in pairs],[x[1] for x in pairs],NOW)
+        self.assertEqual(len(rows),1)
+        values={i['label']:i for i in rows[0]['items']}
+        self.assertEqual(values['Sauerstoff']['unit'],'mg/l')
+        self.assertEqual(values['O₂-Sättigung']['unit'],'%')
+        self.assertEqual(values['Trübung']['unit'],'FNU')
+        self.assertTrue(rows[0]['params']['o2'] and rows[0]['params']['tr'])
+        for code, unit in [('63675','NTU'),('00076','NTU'),('63676','NTRU')]:
+            a,b=pair(code,'2.5');self.assertEqual(U.normalize([a],[b],NOW)[0]['items'][0]['unit'],unit)
+        a,b=pair('63680',unit_of_measure='NTU');self.assertEqual(U.normalize([a],[b],NOW),[])
+        for code in ['00300','00301','63680']:
+            a,b=pair(code,'-1');self.assertEqual(U.normalize([a],[b],NOW),[])
+
+    def test_quality_archive_keeps_all_channels_and_resets_only_changed_channel(self):
+        pairs=[pair('00060','100'),pair('00300','8.5'),pair('00301','95'),pair('63680','4.1')]
+        station=U.normalize([x[0] for x in pairs],[x[1] for x in pairs],NOW)[0]
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);U.archive(root,[station],NOW)
+            filename=root/'packets/app-usgs/archive/quality'/(hashlib.sha256(station['id'].encode()).hexdigest()[:24]+'.json')
+            first=U.read(filename)
+            self.assertEqual(set(first['parameters']),{'Durchfluss','Sauerstoff','O₂-Sättigung','Trübung'})
+            U.archive(root,[station],NOW+timedelta(minutes=30));self.assertEqual(U.read(filename),first)
+            item=next(i for i in station['items'] if i['label']=='Trübung')
+            item.update(source_series='replacement',unit='NTU',value=3,time=(NOW+timedelta(hours=1)).isoformat())
+            U.archive(root,[station],NOW+timedelta(hours=1));latest=U.read(filename)
+            self.assertEqual(latest['parameters']['Sauerstoff'],first['parameters']['Sauerstoff'])
+            self.assertEqual([p['v'] for p in latest['parameters']['Trübung']['values']],[3])
+            self.assertEqual(latest['parameters']['Trübung']['unit'],'NTU')
+
+    def test_quality_codes_are_in_actual_request_filter(self):
+        for code in ['00300','00301','63680','63675','63676','00076']:
+            self.assertIn("'"+code+"'",U.filters())
 
     def test_usgs_workflow_is_independent_and_publishes_separate_packet_only(self):
         workflow = (U.ROOT/'.github/workflows/usgs-app.yml').read_text(encoding='utf-8')

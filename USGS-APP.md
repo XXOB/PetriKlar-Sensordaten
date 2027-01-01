@@ -4,7 +4,7 @@
 
 `usgs_app_sources.py` verwendet die amtliche USGS OGC API **v1**. Zugelassen sind aktuelle kontinuierliche Beobachtungen (Statistikcode 00011) aus USGS-Messorten in den USA mit den Standorttypen ST, LK, ST-CA und ST-DCH. Grundwasser, Labormessungen/Tagesstatistiken, Meeres- und ausdrücklich als Tidegewässer klassifizierte Standorte werden nicht als neue Binnengewässer-Sensoren übernommen.
 
-Parameter: 00010/00011 Wassertemperatur, 00060 Durchfluss, 00065 Pegelhöhe. Metadaten stammen aus `combined-metadata`, Beobachtungen aus `latest-continuous`. Alle Seiten werden vollständig gelesen; unvollständige Antworten ersetzen keinen letzten gültigen Stand. Neue Messreihen werden über ihre amtliche Serien-ID nachgeladen. Sublocations bleiben getrennt; ansonsten wird die primäre Messreihe bevorzugt. Namen/Koordinaten allein sind kein Beleg für identische Instrumente.
+Parameter: 00010/00011 Wassertemperatur, 00060 Durchfluss, 00065 Pegelhöhe; 00300 gelöster Sauerstoff (mg/l), 00301 Sättigung (%), 63680 Trübung (FNU), 00076/63675 (NTU), 63676 (NTRU). Trübungsmethoden bleiben mit Originaleinheit und Serien-ID erhalten und werden nicht ineinander umgerechnet. Metadaten stammen aus `combined-metadata`, Beobachtungen aus `latest-continuous`. Alle Seiten werden vollständig gelesen; unvollständige Antworten ersetzen keinen letzten gültigen Stand. Neue Messreihen werden über ihre amtliche Serien-ID nachgeladen. Sublocations bleiben getrennt; ansonsten wird die primäre Messreihe bevorzugt. Namen/Koordinaten allein sind kein Beleg für identische Instrumente.
 
 ## Eigene Dateien – keine Beimischung in öffentliche Karten
 
@@ -34,3 +34,5 @@ python usgs_app_sources.py
 Optional kann `USGS_API_KEY` als GitHub-Actions-Secret für höhere offizielle Abruflimits gesetzt werden. Er wird nur als X-Api-Key-Header an `api.waterdata.usgs.gov` geschickt, niemals in App-Dateien, URLs oder Logs. Ohne Schlüssel ist der Import möglich, soweit das anonyme Kontingent genügt. Bei 429/Serverfehlern wird begrenzt gewartet; bei anhaltenden Fehlern bleibt der letzte Stand erhalten.
 
 Quelle/Nutzung: Die [USGS-API](https://api.waterdata.usgs.gov/ogcapi/v1/) kennzeichnet ihre Daten als Public Domain (US Government work). USGS wird pro Station genannt und verlinkt; keine Zugehörigkeit oder exklusive Eigentümerschaft behaupten. [API-Dokumentation](https://api.waterdata.usgs.gov/docs/ogcapi/), [Abruflimits/API-Key](https://api.waterdata.usgs.gov/docs/ogcapi/keys/).
+
+Die Qualitäts-Verlaufsdatei enthält alle Kanäle gemeinsam; ein neu gespeicherter Parameter darf Durchfluss, Sauerstoff oder Trübung nicht gegenseitig überschreiben. Bei Instrument-/Einheitenwechsel wird nur der betroffene Verlauf neu begonnen. Amtliche Parameterdefinitionen: https://api.waterdata.usgs.gov/ogcapi/v1/collections/parameter-codes

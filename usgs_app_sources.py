@@ -22,9 +22,14 @@ from urllib.request import Request, HTTPRedirectHandler, build_opener
 API = 'https://api.waterdata.usgs.gov/ogcapi/v1/'
 ROOT = Path(__file__).resolve().parent
 PARAMETERS = {'00010': ('Wassertemperatur', '°C'), '00011': ('Wassertemperatur', '°F'),
-              '00060': ('Durchfluss', 'ft³/s'), '00065': ('Pegelstand', 'ft')}
+              '00060': ('Durchfluss', 'ft³/s'), '00065': ('Pegelstand', 'ft'),
+              '00300': ('Sauerstoff', 'mg/l'), '00301': ('O₂-Sättigung', '%'),
+              '00076': ('Trübung', 'NTU'), '63675': ('Trübung', 'NTU'),
+              '63676': ('Trübung', 'NTRU'), '63680': ('Trübung', 'FNU')}
 INLAND = {'ST': 'river', 'LK': 'lake', 'ST-CA': 'canal', 'ST-DCH': 'canal'}
-UNITS = {'degC': '°C', 'degF': '°F', 'ft3/s': 'ft³/s', 'ft^3/s': 'ft³/s', 'ft': 'ft'}
+UNITS = {'degC': '°C', 'degF': '°F', 'ft3/s': 'ft³/s', 'ft^3/s': 'ft³/s', 'ft': 'ft',
+         'mg/l': 'mg/l', 'mg/L': 'mg/l', '% saturatn': '%', '%': '%', 'percent': '%',
+         'FNU': 'FNU', 'NTU': 'NTU', 'NTRU': 'NTRU'}
 LICENSE = 'https://api.waterdata.usgs.gov/ogcapi/v1/'
 
 
@@ -102,7 +107,7 @@ class Client:
 
 
 def filters():
-    return ("parameter_code IN ('00010','00011','00060','00065') "
+    return ("parameter_code IN (" + ",".join("'"+code+"'" for code in PARAMETERS) + ") "
             "AND statistic_id = '00011' AND site_type_code IN ('ST','LK','ST-CA','ST-DCH') "
             "AND country_code = 'US' AND agency_code = 'USGS'")
 
@@ -132,6 +137,8 @@ def normalize(observations, metadata, now=None):
         except (ValueError, TypeError):
             continue
         if not math.isfinite(value) or abs(value) >= 999999:
+            continue
+        if code in {'00300', '00301', '00076', '63675', '63676', '63680'} and value < 0:
             continue
         if UNITS.get(p.get('unit_of_measure')) != PARAMETERS[code][1]:
             continue
@@ -180,7 +187,8 @@ def normalize(observations, metadata, now=None):
         groups[siteid]['items'].append(item)
     for station in groups.values():
         labels = {i['label'] for i in station['items']}
-        station['params'] = {'wt': 'Wassertemperatur' in labels, 'pegel': bool(labels & {'Pegelstand', 'Durchfluss'})}
+        station['params'] = {'wt': 'Wassertemperatur' in labels, 'pegel': bool(labels & {'Pegelstand', 'Durchfluss'}),
+                             'o2': bool(labels & {'Sauerstoff', 'O₂-Sättigung'}), 'tr': 'Trübung' in labels}
         station['updated'] = max(i['time'] for i in station['items'])
         station['items'].sort(key=lambda i: i['label'])
     return sorted(groups.values(), key=lambda s: s['id'])
@@ -190,10 +198,11 @@ def archive(root, stations, now):
     folder = root/'packets/app-usgs/archive'
     for station in stations:
         digest = hashlib.sha256(station['id'].encode()).hexdigest()[:24]
+        packets = {}
         for item in station['items']:
             kind = {'Wassertemperatur': 'temperature', 'Pegelstand': 'level'}.get(item['label'], 'quality')
             dest = folder/kind/(digest + '.json')
-            old = read(dest)
+            old = packets.get(dest) or read(dest)
             if kind == 'quality':
                 channel = (old.get('parameters') or {}).get(item['label'], {})
             else:
@@ -211,7 +220,9 @@ def archive(root, stations, now):
             channel = {'unit': item['unit'], 'source_series': item['source_series'],
                        'values': sorted(by_time.values(), key=lambda x: x['t'])}
             packet = {'schema': 1, 'id': station['id'], 'kind': kind, 'app_only': True, 'retention_days': 30, 'fine_days': 7}
-            packet.update({'parameters': {item['label']: channel}} if kind == 'quality' else channel)
+            packet.update({'parameters': {**(old.get('parameters') or {}), item['label']: channel}} if kind == 'quality' else channel)
+            packets[dest] = packet
+        for dest, packet in packets.items():
             write(dest, packet)
 
 
