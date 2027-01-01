@@ -1,1 +1,1 @@
-{"schema":1,"waterbody_id":"pl-sniardwy","generated_at":"2027-01-01T20:17:34.076001+00:00","stations":{"pl-imgw-153210130":{"source_series":"imgw:153210130:water-temperature","unit":"°C","values":[{"t":"2027-01-01T06:00:00+00:00","v":3.5}]}}}
+{"schema":1,"waterbody_id":"pl-sniardwy","generated_at":"2027-01-01T20:19:31.602599+00:00","stations":{"pl-imgw-153210130":{"source_series":"imgw:153210130:water-temperature","unit":"°C","values":[{"t":"2027-01-01T06:00:00+00:00","v":3.5}]}}}

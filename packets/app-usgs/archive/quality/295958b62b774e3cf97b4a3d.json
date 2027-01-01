@@ -1,1 +1,1 @@
-{"schema":1,"id":"us-usgs-04137020","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Sauerstoff":{"unit":"mg/l","source_series":"06f2731ef0e14438af1b562f7b77c9bc","values":[{"t":"2027-01-01T18:45:00+00:00","v":13.2}]}}}
+{"schema":1,"id":"us-usgs-04137020","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Sauerstoff":{"unit":"mg/l","source_series":"06f2731ef0e14438af1b562f7b77c9bc","values":[{"t":"2027-01-01T18:45:00+00:00","v":13.2},{"t":"2027-01-01T19:45:00+00:00","v":13.2}]}}}
