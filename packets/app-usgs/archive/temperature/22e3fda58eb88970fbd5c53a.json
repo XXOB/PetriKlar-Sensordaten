@@ -1,0 +1,1 @@
+{"schema":1,"id":"us-usgs-06026500","kind":"temperature","app_only":true,"unit":"°C","source_series":"4afb8c820b464fa08ff81b1fe416fd1f","values":[{"t":"2027-01-01T10:15:00+00:00","v":0.5},{"t":"2027-01-01T11:15:00+00:00","v":0.5}]}

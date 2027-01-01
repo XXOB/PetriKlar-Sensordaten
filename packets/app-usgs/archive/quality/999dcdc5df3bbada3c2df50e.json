@@ -1,0 +1,1 @@
+{"schema":1,"id":"us-usgs-12042800","kind":"quality","app_only":true,"parameters":{"Durchfluss":{"unit":"ft³/s","source_series":"e1881a576a574f3ab05c8eeba572e59a","values":[{"t":"2027-01-01T10:30:00+00:00","v":1500.0}]}}}

@@ -29,10 +29,13 @@ on:
       - fetch_air_temperature.py
       - tools/publish_alps_temperature.py
       - air-temperature-current.json
+      - usgs_app_sources.py
+      - assets/data/usgs-app-current.json
+      - packets/app-usgs-current.json
       - assets/data/temperature-rivers.geojson
       - assets/data/spanish-river-stations.json
   workflow_run:
-    workflows: [Messwerte, Pegelhistorie ergänzen, Temperaturarchiv nachtragen]
+    workflows: [Messwerte, Pegelhistorie ergänzen, Temperaturarchiv nachtragen, USGS App Binnengewaesser]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -45,6 +48,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   update:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.name != 'USGS App Binnengewaesser' || github.event.workflow_run.conclusion == 'success'
     outputs:
       ready: ${{ steps.publish_check.outputs.ready }}
     # Fest auf 24.04: Seit der Umstellung von ubuntu-latest auf Ubuntu 26
