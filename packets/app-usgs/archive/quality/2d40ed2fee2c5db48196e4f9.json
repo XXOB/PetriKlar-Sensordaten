@@ -1,0 +1,1 @@
+{"schema":1,"id":"us-usgs-09071750","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Sauerstoff":{"unit":"mg/l","source_series":"5e664de72f1a4583ae71ca16ed787a3a","values":[{"t":"2027-01-01T18:45:00+00:00","v":12.5}]},"Trübung":{"unit":"FNU","source_series":"737c3552a3f5458b9f2302d0e2e2fd44","values":[{"t":"2027-01-01T18:45:00+00:00","v":3.6}]}}}

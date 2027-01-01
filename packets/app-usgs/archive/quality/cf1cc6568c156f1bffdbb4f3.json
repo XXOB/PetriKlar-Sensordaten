@@ -1,0 +1,1 @@
+{"schema":1,"id":"us-usgs-01306495","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Trübung":{"unit":"FNU","source_series":"d8d33260a81a4a358af39dd29915b8bb","values":[{"t":"2027-01-01T13:45:00+00:00","v":1.6}]}}}
