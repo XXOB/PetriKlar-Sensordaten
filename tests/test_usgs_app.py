@@ -83,6 +83,7 @@ class USGSAppTests(unittest.TestCase):
         rows = U.normalize([a, x], [b, y], NOW)
         self.assertEqual(len(rows), 2)
         self.assertEqual(len({s['id'] for s in rows}), 2)
+        self.assertEqual(len({s['name'] for s in rows}), 2, 'distinct depths must also be distinguishable in the picker')
         self.assertTrue(any(s.get('sampling_horizon') for s in rows))
 
     def test_archives_keep_real_time_and_reset_if_instrument_changes(self):

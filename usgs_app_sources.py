@@ -153,7 +153,7 @@ def normalize(observations, metadata, now=None):
         if siteid not in groups:
             name = m.get('monitoring_location_name') or sid
             groups[siteid] = {
-                'id': siteid, 'name': name, 'river': name, 'country': 'US', 'src': 'usgs', 'source': 'usgs',
+                'id': siteid, 'name': name + (' · ' + sub if sub else ''), 'river': name, 'country': 'US', 'src': 'usgs', 'source': 'usgs',
                 'lat': lat, 'lon': lon, 'app_only': True, 'source_station': sid,
                 'source_url': f'https://waterdata.usgs.gov/monitoring-location/{sid}/',
                 'attribution': 'U.S. Geological Survey (USGS)', 'license': 'Public Domain (US Government work)',
