@@ -1,0 +1,1 @@
+{"schema":1,"id":"us-usgs-04137025","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Sauerstoff":{"unit":"mg/l","source_series":"01f0c1e9cd114ae1bf5534060f7b41f9","values":[{"t":"2027-01-01T18:45:00+00:00","v":13.3}]}}}
