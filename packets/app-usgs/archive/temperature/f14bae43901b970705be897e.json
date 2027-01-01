@@ -1,1 +1,1 @@
-{"schema":1,"id":"us-usgs-07227100","kind":"temperature","app_only":true,"unit":"°C","source_series":"4420b7f131bc4c22a67e750be228ffb5","values":[{"t":"2027-01-01T11:00:00+00:00","v":6.4}]}
+{"schema":1,"id":"us-usgs-07227100","kind":"temperature","app_only":true,"retention_days":30,"fine_days":7,"unit":"°C","source_series":"4420b7f131bc4c22a67e750be228ffb5","values":[{"t":"2027-01-01T11:00:00+00:00","v":6.4},{"t":"2027-01-01T12:00:00+00:00","v":6.2}]}

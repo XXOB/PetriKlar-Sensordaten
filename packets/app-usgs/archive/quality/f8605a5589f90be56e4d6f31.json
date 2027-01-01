@@ -1,0 +1,1 @@
+{"schema":1,"id":"us-usgs-14306950","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Durchfluss":{"unit":"ft³/s","source_series":"735a73f7cdea4a949ffb14eec255cfd8","values":[{"t":"2027-01-01T12:15:00+00:00","v":1710.0}]}}}

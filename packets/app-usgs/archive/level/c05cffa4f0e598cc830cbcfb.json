@@ -1,1 +1,1 @@
-{"schema":1,"id":"us-usgs-02083500","kind":"level","app_only":true,"unit":"ft","source_series":"912d0c44a0a846b9a8c9163e0cf532fc","values":[{"t":"2027-01-01T10:15:00+00:00","v":17.98}]}
+{"schema":1,"id":"us-usgs-02083500","kind":"level","app_only":true,"retention_days":30,"fine_days":7,"unit":"ft","source_series":"912d0c44a0a846b9a8c9163e0cf532fc","values":[{"t":"2027-01-01T10:15:00+00:00","v":17.98},{"t":"2027-01-01T12:15:00+00:00","v":18.01}]}

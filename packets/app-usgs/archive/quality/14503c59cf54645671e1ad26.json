@@ -1,1 +1,1 @@
-{"schema":1,"id":"us-usgs-14211500","kind":"quality","app_only":true,"parameters":{"Durchfluss":{"unit":"ft³/s","source_series":"30e71d38c7f54e69bc5e003ac97647fa","values":[{"t":"2027-01-01T11:00:00+00:00","v":76.9}]}}}
+{"schema":1,"id":"us-usgs-14211500","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Durchfluss":{"unit":"ft³/s","source_series":"30e71d38c7f54e69bc5e003ac97647fa","values":[{"t":"2027-01-01T11:00:00+00:00","v":76.9},{"t":"2027-01-01T12:00:00+00:00","v":76.2}]}}}
