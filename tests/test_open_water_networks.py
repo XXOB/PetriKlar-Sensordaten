@@ -75,6 +75,14 @@ class OpenWaterTests(unittest.TestCase):
         self.assertTrue(station['provider_terms_url'])
         self.assertNotEqual(station['license'],'CC-BY-4.0','do not invent an operator-granted licence')
 
+    def test_polish_baltic_thermometers_are_coastal_not_inland_rivers(self):
+        raw={'id_stacji':'154160110','stacja':'Ustka','rzeka':'Bałtyk','lat':'54.5881','lon':'16.8539',
+             'temperatura_wody':'5.5','temperatura_wody_data_pomiaru':'2026-12-07 06:00:00'}
+        station=poland([raw],NOW)[0]
+        self.assertEqual(station['water_body_type'],'coast')
+        self.assertEqual(station['measurement_medium'],'sea_water')
+        self.assertEqual(station['items'][0]['value'],5.5)
+
     def test_wallonia_filters_private_and_air_series_and_retains_native_units(self):
         site={'station_no':'L1','station_name':'Test','station_latitude':'50.4','station_longitude':'4.3',
               'river_name':'Meuse moyenne','TYPE_STATION':'Limnimètre','STA_PUBINT':'yes'}

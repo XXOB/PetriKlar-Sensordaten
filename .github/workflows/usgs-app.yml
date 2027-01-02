@@ -30,7 +30,8 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_usgs_app.py -v
           python -m unittest discover -s tests -p test_regional_temperature_map.py -v
-      - name: Collect original USGS inland observations for the app only
+          python -m unittest discover -s tests -p test_open_water_networks.py -v
+      - name: Collect original USGS inland observations (app feed, curated map subset)
         env:
           USGS_API_KEY: ${{ secrets.USGS_API_KEY }}
         run: python usgs_app_sources.py
