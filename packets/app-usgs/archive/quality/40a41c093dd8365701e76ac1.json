@@ -1,1 +1,1 @@
-{"schema":1,"id":"us-usgs-02423110","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Trübung":{"unit":"FNU","source_series":"70f08a36126d452d9319c2f7e8a23564","values":[{"t":"2026-12-30T01:00:00+00:00","v":0.0}]}}}
+{"schema":1,"id":"us-usgs-02423110","kind":"quality","app_only":true,"retention_days":30,"fine_days":7,"parameters":{"Trübung":{"unit":"FNU","source_series":"70f08a36126d452d9319c2f7e8a23564","values":[{"t":"2026-12-30T01:00:00+00:00","v":0.0},{"t":"2027-01-02T07:00:00+00:00","v":0.2}]}}}
