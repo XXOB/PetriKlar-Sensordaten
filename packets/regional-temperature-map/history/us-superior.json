@@ -1,1 +1,1 @@
-{"schema":1,"waterbody_id":"us-superior","generated_at":"2027-01-02T08:54:30.978907+00:00","stations":{"us-noaa-9099064":{"source_series":"noaa:9099064:water_temperature","unit":"°C","values":[]},"us-noaa-9099090":{"source_series":"noaa:9099090:water_temperature","unit":"°C","values":[]}}}
+{"schema":1,"waterbody_id":"us-superior","generated_at":"2027-01-02T09:15:31.949464+00:00","stations":{"us-noaa-9099064":{"source_series":"noaa:9099064:water_temperature","unit":"°C","values":[]},"us-noaa-9099090":{"source_series":"noaa:9099090:water_temperature","unit":"°C","values":[]}}}
