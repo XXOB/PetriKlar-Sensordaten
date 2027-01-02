@@ -89,9 +89,10 @@ def collect(root=ROOT,request=fetch,now=None):
                     obs=observation(s.get('temperatura_wody'),s.get('temperatura_wody_data_pomiaru'),now)
                     # Preserve known-but-seasonal lake/coastal thermometers, not every river gauge.
                     if key!='pl-coast' and water['kind']=='river' and not obs:continue
-                    row=sensor('pl-imgw-'+str(s['id_stacji']),s.get('stacja') or str(s['id_stacji']),s.get('lat'),s.get('lon'),water,'imgw-pib',
+                    station_water={**water,'kind':'lagoon'} if body.startswith('Zalew') else water
+                    row=sensor('pl-imgw-'+str(s['id_stacji']),s.get('stacja') or str(s['id_stacji']),s.get('lat'),s.get('lon'),station_water,'imgw-pib',
                         'https://hydro.imgw.pl/#/station/hydro/'+str(s['id_stacji']),obs,now,source_series='imgw:'+str(s['id_stacji'])+':water-temperature',
-                        attribution='IMGW-PIB – dane przetworzone przez PetriKlar',license='EU-2023-138 environmental high-value dataset',source_waterbody=body,source_timezone='UTC')
+                        attribution='Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.',license='EU-2023-138 environmental high-value dataset',source_waterbody=body,source_timezone='UTC')
                     if row:rows.append(row)
         elif water['kind']=='river':
             for s in us:

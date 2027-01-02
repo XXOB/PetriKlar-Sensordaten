@@ -20,6 +20,7 @@ class RegionalMapTests(unittest.TestCase):
    def request(url):
     if 'imgw' in url:return [
      {'id_stacji':'154160110','stacja':'Ustka','rzeka':'Bałtyk','lat':'54.5881','lon':'16.8539','temperatura_wody':'5.5','temperatura_wody_data_pomiaru':'2027-01-01 06:00:00'},
+     {'id_stacji':'154190200','stacja':'Nowy świat - zalew','rzeka':'Zalew Wiślany','lat':54.3506,'lon':19.3128,'temperatura_wody':'4','temperatura_wody_data_pomiaru':'2027-01-01 06:00:00'},
      {'id_stacji':'154210060','stacja':'Przystań','rzeka':'Jez. Mamry','lat':54.19,'lon':21.65,'temperatura_wody':'15.2','temperatura_wody_data_pomiaru':'2026-09-30 06:00:00'}]
     return {'data':[{'t':'2027-01-01 19:00','v':'3.1','f':'0,0,0'}]}
    result=R.collect(root,request,NOW);self.assertEqual(len(result),17)
@@ -27,6 +28,8 @@ class RegionalMapTests(unittest.TestCase):
    self.assertEqual(row['name'],'Ustka');self.assertEqual(row['measurement_medium'],'sea_water')
    self.assertEqual(row['items'][0]['value'],5.5);self.assertEqual(row['items'][0]['time'],'2027-01-01T06:00:00+00:00')
    self.assertNotIn('history',row)
+   lagoon=next(s for s in coast['stations'] if s['id']=='pl-imgw-154190200')
+   self.assertEqual(lagoon['water_body_type'],'lagoon');self.assertEqual(lagoon['measurement_medium'],'inland_water')
    mamry=R.read(root/'packets/regional-temperature-map/pl-mamry.json');self.assertEqual(mamry['fresh_station_count'],0)
    self.assertEqual(mamry['stations'][0]['items'],[]);self.assertEqual(mamry['stations'][0]['last_observation']['value'],15.2)
    superior=R.read(root/'packets/regional-temperature-map/us-superior.json');self.assertEqual(superior['fresh_station_count'],2)
